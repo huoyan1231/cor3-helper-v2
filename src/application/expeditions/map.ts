@@ -5,6 +5,7 @@ import {
     rawDecisionSchema,
 } from '../../contracts/expedition.js';
 import {
+    isExpeditionPastEnd,
     isExpeditionReady,
     isExpeditionSettled,
     type ActiveExpedition,
@@ -255,6 +256,7 @@ export function mapExpeditionOverview(
     archivedRaw: unknown,
     mercenariesRaw: unknown,
     configRaw: unknown,
+    now: number = Date.now(),
 ): ExpeditionOverview {
     const active = extractExpeditions(activeRaw);
     const archived = extractExpeditions(archivedRaw);
@@ -272,6 +274,7 @@ export function mapExpeditionOverview(
         const status = entry.status.toUpperCase();
         return !isExpeditionReady(entry)
             && !isExpeditionSettled(entry)
+            && !isExpeditionPastEnd(entry, now)
             && !status.includes('FAILED')
             && !status.includes('EXPIRED');
     });

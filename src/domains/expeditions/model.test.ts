@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isExpeditionReady, isExpeditionSettled, type ActiveExpedition } from './model.js';
+import { isExpeditionPastEnd, isExpeditionReady, isExpeditionSettled, type ActiveExpedition } from './model.js';
 
 function expedition(overrides: Partial<ActiveExpedition> = {}): ActiveExpedition {
     return {
@@ -40,5 +40,30 @@ describe('expedition payout state', () => {
         const entry = expedition({ status: 'IN_PROGRESS', containerOpenedAt: null });
         expect(isExpeditionSettled(entry)).toBe(false);
         expect(isExpeditionReady(entry)).toBe(false);
+    });
+});
+
+describe('isExpeditionPastEnd', () => {
+    const now = Date.parse('2026-11-29T14:00:00.000Z');
+
+    it('marks a stale in-progress row whose end time has passed', () => {
+        const entry = expedition({
+            status: 'IN_PROGRESS',
+            endsAt: '2026-11-29T08:00:00.000Z',
+        });
+        expect(isExpeditionPastEnd(entry, now)).toBe(true);
+    });
+
+    it('keeps a genuinely running expedition whose end time is in the future', () => {
+        const entry = expedition({
+            status: 'IN_PROGRESS',
+            endsAt: '2026-11-29T20:00:00.000Z',
+        });
+        expect(isExpeditionPastEnd(entry, now)).toBe(false);
+    });
+
+    it('does not guess when endsAt is missing or invalid', () => {
+        expect(isExpeditionPastEnd(expedition(), now)).toBe(false);
+        expect(isExpeditionPastEnd(expedition({ endsAt: 'not-a-date' }), now)).toBe(false);
     });
 });

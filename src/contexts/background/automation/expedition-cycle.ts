@@ -4,6 +4,7 @@ import { MERC_EXPEDITION_PROFILES, mercProfileKeyForMarket, mercProfileMatchesLo
 import {
     chooseDecisionOption,
     chooseScoredDecisionOption,
+    isExpeditionPastEnd,
     isExpeditionReady,
     isExpeditionSettled,
     type ExpeditionDecision,
@@ -312,6 +313,7 @@ export class ExpeditionCycle {
                 const status = entry.status.toUpperCase();
                 return !isExpeditionReady(entry)
                     && !isExpeditionSettled(entry)
+                    && !isExpeditionPastEnd(entry, this.deps.clock.now())
                     && !status.includes('FAILED')
                     && !status.includes('EXPIRED');
             });

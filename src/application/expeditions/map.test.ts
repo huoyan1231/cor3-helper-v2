@@ -46,6 +46,33 @@ describe('expedition mapping', () => {
         expect(overview.archived).toHaveLength(0);
     });
 
+    it('does not promote a stale archived in-progress row whose end time has passed', () => {
+        const stale = {
+            ...expedition,
+            id: 'exp-stale',
+            status: 'IN_PROGRESS',
+            endsAt: '2026-11-29T08:00:00.000Z',
+        };
+        const now = Date.parse('2026-11-29T14:00:00.000Z');
+        const overview = mapExpeditionOverview({}, { expeditions: [stale] }, {}, {}, now);
+        expect(overview.active).toHaveLength(0);
+        expect(overview.archived).toHaveLength(1);
+        expect(overview.archived[0]).toMatchObject({ id: 'exp-stale', status: 'IN_PROGRESS' });
+    });
+
+    it('still promotes an archived in-progress row whose end time is in the future', () => {
+        const running = {
+            ...expedition,
+            id: 'exp-running',
+            status: 'IN_PROGRESS',
+            endsAt: '2026-11-29T20:00:00.000Z',
+        };
+        const now = Date.parse('2026-11-29T14:00:00.000Z');
+        const overview = mapExpeditionOverview({}, { expeditions: [running] }, {}, {}, now);
+        expect(overview.active).toHaveLength(1);
+        expect(overview.archived).toHaveLength(0);
+    });
+
     it('does not promote a completed and already opened archived expedition to active', () => {
         const settled = {
             ...expedition,

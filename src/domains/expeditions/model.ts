@@ -201,3 +201,14 @@ export function isExpeditionReady(expedition: ActiveExpedition): boolean {
         || status.includes('CLAIM')
         || status.includes('SUCCESS');
 }
+
+/**
+ * `endsAt` is the authoritative finish time. The game can leave an old row in
+ * `IN_PROGRESS` (or keep it in the archived room), so a past end time means the
+ * row is stale and must not block a new launch or be promoted from archive.
+ */
+export function isExpeditionPastEnd(expedition: ActiveExpedition, now: number): boolean {
+    if (typeof expedition.endsAt !== 'string' || expedition.endsAt.length === 0) return false;
+    const endsAt = Date.parse(expedition.endsAt);
+    return Number.isFinite(endsAt) && endsAt <= now;
+}
