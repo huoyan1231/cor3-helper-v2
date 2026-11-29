@@ -7,7 +7,8 @@ import { MemoryStorageArea } from '../../../infrastructure/storage/storage-area.
 import { ok } from '../../../kernel/result.js';
 import { AUTO_EXPEDITION_RETRY_ALARM } from './alarm-ids.js';
 import { AutoExpeditionCoordinator } from './auto-expedition.js';
-import { AUTO_EXPEDITION_CREDIT_WAIT_REASON } from './expedition-types.js';
+import { expeditionConnectionError } from './expedition-cycle.js';
+import { AUTO_EXPEDITION_CREDIT_WAIT_REASON, AUTO_EXPEDITION_LEASE_RETRY_MS } from './expedition-types.js';
 
 const homeMarketId = jobMarketByKey('home')!.marketId;
 const darkMarketId = jobMarketByKey('dark')!.marketId;
@@ -89,6 +90,30 @@ async function seedWait(state: AutomationStateStore, waitReason: string = AUTO_E
         },
     });
 }
+
+describe('expeditionConnectionError', () => {
+    it('treats an expedition data timeout as a retryable connection error', () => {
+        expect(expeditionConnectionError('Timed out waiting for expedition data')).toBe(true);
+        expect(expeditionConnectionError('EXPEDITION_TIMEOUT')).toBe(true);
+    });
+
+    it('does not treat a normal launch failure as a connection error', () => {
+        expect(expeditionConnectionError('insufficient-credits')).toBe(false);
+        expect(expeditionConnectionError(null)).toBe(false);
+    });
+});
+
+describe('AutoExpeditionCoordinator lease contention', () => {
+    it('re-arms a short retry alarm when a bootstrap tick loses the lease race', async () => {
+        const { coordinator, state, create, overview } = harness();
+        await state.acquireLease('auto-expedition', 'another-worker', 10 * 60_000);
+
+        await coordinator.run();
+
+        expect(overview).not.toHaveBeenCalled();
+        expect(create).toHaveBeenCalledWith(AUTO_EXPEDITION_RETRY_ALARM, { when: NOW + AUTO_EXPEDITION_LEASE_RETRY_MS });
+    });
+});
 
 describe('AutoExpeditionCoordinator credit-refresh recheck', () => {
     it('ignores a refresh for a non-home market', async () => {

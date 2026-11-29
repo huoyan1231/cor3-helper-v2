@@ -21,6 +21,7 @@ import {
     AUTO_EXPEDITION_ACTIVE_WAIT_REASON,
     AUTO_EXPEDITION_CREDIT_RETRY_MS,
     AUTO_EXPEDITION_CREDIT_WAIT_REASON,
+    AUTO_EXPEDITION_LEASE_RETRY_MS,
     EXPEDITION_OPENED_STATE_KEY,
     EXPEDITION_OPENED_TTL_MS,
     EXPEDITION_PAYOUT_STATE_KEY,
@@ -31,7 +32,7 @@ import type { AutoExpeditionDeps, ExpeditionDecisionState, ExpeditionRunState } 
 const AUTO_EXPEDITION_CONNECTION_RETRY_MS = 30_000;
 
 export function expeditionConnectionError(message: string | null | undefined): boolean {
-    return !!message && /Could not establish connection|Receiving end does not exist|NO_COR3_TAB|No game WebSocket|GAME_NO_SOCKET|AUTH_REQUIRED|AUTH_EXPIRED/i.test(message);
+    return !!message && /Could not establish connection|Receiving end does not exist|NO_COR3_TAB|No game WebSocket|GAME_NO_SOCKET|AUTH_REQUIRED|AUTH_EXPIRED|Timed out waiting for expedition data|EXPEDITION_TIMEOUT/i.test(message);
 }
 
 /** One Auto Expedition cycle. State is owned by the coordinator and mutated here. */
@@ -49,6 +50,10 @@ export class ExpeditionCycle {
         if (!lease) {
             this.state.running = false;
             this.deps.logger.info('auto-expedition', 'Auto Expedition skipped: lease held by another worker');
+            // A bootstrap or retry tick that loses the lease race must not be
+            // dropped: the other worker may have just died, and the next
+            // periodic alarm can be 30 minutes away. Re-arm a short retry.
+            this.deps.scheduler.create(AUTO_EXPEDITION_RETRY_ALARM, { when: this.deps.clock.now() + AUTO_EXPEDITION_LEASE_RETRY_MS });
             return;
         }
         try {

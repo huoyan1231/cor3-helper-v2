@@ -19,6 +19,8 @@ export const AUTO_EXPEDITION_CREDIT_RETRY_MS = 3 * 60 * 60_000;
 export const AUTO_EXPEDITION_CREDIT_WAIT_REASON = 'credits';
 export const AUTO_EXPEDITION_ACTIVE_RETRY_MS = 60_000;
 export const AUTO_EXPEDITION_ACTIVE_WAIT_REASON = 'active';
+/** A bootstrap/retry tick that loses the lease race is retried shortly instead of waiting a full cycle. */
+export const AUTO_EXPEDITION_LEASE_RETRY_MS = 30_000;
 
 export interface AutoExpeditionLast {
     readonly at: number;
