@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import type { JobQueueProgress, MarketOptionsView, PopupPortal, PopupVersionInfo } from '../../../application/popup/portal.js';
+import type { BackgroundEvent, JobQueueProgress, MarketOptionsView, PopupPortal, PopupVersionInfo } from '../../../application/popup/portal.js';
 import { JOB_MARKETS } from '../../../application/popup/catalog.js';
 import type { TranslateSource } from '../../i18n-context.js';
 import type { PopupPage } from '../AppShell.js';
@@ -69,6 +69,7 @@ export interface PortalEventHandlers {
     readonly reloadAutoDaily: () => void | Promise<void>;
     readonly reloadAutoExpedition: () => void | Promise<void>;
     readonly reloadExpeditions: () => void | Promise<void>;
+    readonly reloadDroneMission: () => void | Promise<void>;
     readonly applyQueueProgress: (progress: JobQueueProgress) => void;
 }
 
@@ -77,6 +78,97 @@ export interface PortalEventHandlers {
  * because the portal subscription is a connection concern, not a feature one.
  * Handlers are read through a ref, so a re-render does not resubscribe.
  */
+/**
+ * Pure dispatch of background events. Kept separate from the subscription so
+ * readiness-driven refreshes can be unit tested without a DOM.
+ */
+export function dispatchPortalEvent(event: BackgroundEvent, current: PortalEventHandlers): void {
+    if (event.type === 'auto.jobs.live' || event.type === 'auto.jobs.progress' || event.type === 'auto.jobs.done' || event.type === 'auto.start') {
+        void current.reloadAutoFinish();
+        void current.reloadDebugLogs(true);
+    }
+    if (event.type === 'auto.jobs.done') {
+        void current.reloadCredits();
+        void current.reloadJobHistory();
+        if (current.activePage === 'progress') void current.reloadMarketProgress(false);
+    }
+    if (event.type === 'market.reputation.updated') {
+        const payload = event.payload as {
+            marketId?: unknown;
+            credits?: unknown;
+            reputation?: unknown;
+        } | undefined;
+        const market = typeof payload?.marketId === 'string'
+            ? JOB_MARKETS.find((entry) => entry.marketId === payload.marketId)
+            : undefined;
+        if (market && typeof payload?.credits === 'number') {
+            const reputation = payload.reputation;
+            const validReputation = reputation === null || (
+                typeof reputation === 'object'
+                && typeof (reputation as { level?: unknown }).level === 'number'
+                && typeof (reputation as { progress?: unknown }).progress === 'number'
+                && typeof (reputation as { required?: unknown }).required === 'number'
+                && typeof (reputation as { levelLocked?: unknown }).levelLocked === 'boolean'
+                && typeof (reputation as { maxLevel?: unknown }).maxLevel === 'boolean'
+            );
+            if (validReputation) {
+                current.mergeMarketProgress(market.key, {
+                    marketId: market.marketId,
+                    marketName: market.label,
+                    credits: payload.credits,
+                    reputation: reputation as MarketOptionsView['reputation'],
+                });
+            }
+        }
+    }
+    if (event.type === 'auto.jobs.cycle' || event.type === 'auto.jobs.schedule') {
+        void current.reloadAutoJobs();
+    }
+    if (event.type === 'auto.jobs.snapshot') {
+        void current.reloadAutoJobsSnapshot();
+        void current.reloadAutoJobs();
+    }
+    if (event.type === 'daily.auto.done') {
+        void current.reloadDaily(true);
+        void current.reloadAutoDaily();
+        void current.reloadDebugLogs(true);
+    }
+    if (event.type === 'expeditions.auto.preparing' || event.type === 'expeditions.auto.done') {
+        void current.reloadAutoExpedition();
+        if (event.type === 'expeditions.auto.done') void current.reloadExpeditions();
+    }
+    if (event.type === 'game.readiness') {
+        // The content script emits this on every game page load, including
+        // a manual F5 and the Auto Refresh tab's scheduled reload.
+        void current.reloadAuth();
+        const payload = event.payload as {
+            readiness?: { ready?: unknown; socketOpen?: unknown };
+        } | undefined;
+        if (payload?.readiness?.ready === true) {
+            // A page reload drops the main-world token and re-captures it.
+            // Refresh settings too instead of leaving the header stuck on
+            // "needs refresh".
+            void current.reloadSettings();
+        }
+        // The drone-build tracker mounts before the game socket is open, so its
+        // first live refresh can silently fall back to a persisted (stale) step.
+        // Re-fetch once the socket is available instead of waiting for a reload.
+        if (payload?.readiness?.socketOpen === true || payload?.readiness?.ready === true) {
+            void current.reloadDroneMission();
+        }
+        void current.reloadNetwork();
+    }
+    if (event.type === 'network.queue') {
+        void current.reloadNetwork();
+    }
+    if (event.type === 'job.queue.progress') {
+        const payload = event.payload as { runId?: unknown; progress?: unknown } | undefined;
+        if (payload && typeof payload.runId === 'string' && payload.progress && typeof payload.progress === 'object') {
+            current.applyQueueProgress(payload.progress as JobQueueProgress);
+        }
+    }
+}
+
 export function usePortalEvents(portal: PopupPortal, handlers: PortalEventHandlers): void {
     const handlersRef = useRef(handlers);
     handlersRef.current = handlers;
@@ -90,82 +182,6 @@ export function usePortalEvents(portal: PopupPortal, handlers: PortalEventHandle
     }), [portal]);
 
     useEffect(() => portal.subscribeEvents((event) => {
-        const current = handlersRef.current;
-        if (event.type === 'auto.jobs.live' || event.type === 'auto.jobs.progress' || event.type === 'auto.jobs.done' || event.type === 'auto.start') {
-            void current.reloadAutoFinish();
-            void current.reloadDebugLogs(true);
-        }
-        if (event.type === 'auto.jobs.done') {
-            void current.reloadCredits();
-            void current.reloadJobHistory();
-            if (current.activePage === 'progress') void current.reloadMarketProgress(false);
-        }
-        if (event.type === 'market.reputation.updated') {
-            const payload = event.payload as {
-                marketId?: unknown;
-                credits?: unknown;
-                reputation?: unknown;
-            } | undefined;
-            const market = typeof payload?.marketId === 'string'
-                ? JOB_MARKETS.find((entry) => entry.marketId === payload.marketId)
-                : undefined;
-            if (market && typeof payload?.credits === 'number') {
-                const reputation = payload.reputation;
-                const validReputation = reputation === null || (
-                    typeof reputation === 'object'
-                    && typeof (reputation as { level?: unknown }).level === 'number'
-                    && typeof (reputation as { progress?: unknown }).progress === 'number'
-                    && typeof (reputation as { required?: unknown }).required === 'number'
-                    && typeof (reputation as { levelLocked?: unknown }).levelLocked === 'boolean'
-                    && typeof (reputation as { maxLevel?: unknown }).maxLevel === 'boolean'
-                );
-                if (validReputation) {
-                    current.mergeMarketProgress(market.key, {
-                        marketId: market.marketId,
-                        marketName: market.label,
-                        credits: payload.credits,
-                        reputation: reputation as MarketOptionsView['reputation'],
-                    });
-                }
-            }
-        }
-        if (event.type === 'auto.jobs.cycle' || event.type === 'auto.jobs.schedule') {
-            void current.reloadAutoJobs();
-        }
-        if (event.type === 'auto.jobs.snapshot') {
-            void current.reloadAutoJobsSnapshot();
-            void current.reloadAutoJobs();
-        }
-        if (event.type === 'daily.auto.done') {
-            void current.reloadDaily(true);
-            void current.reloadAutoDaily();
-            void current.reloadDebugLogs(true);
-        }
-        if (event.type === 'expeditions.auto.preparing' || event.type === 'expeditions.auto.done') {
-            void current.reloadAutoExpedition();
-            if (event.type === 'expeditions.auto.done') void current.reloadExpeditions();
-        }
-        if (event.type === 'game.readiness') {
-            // The content script emits this on every game page load, including
-            // a manual F5 and the Auto Refresh tab's scheduled reload.
-            void current.reloadAuth();
-            const payload = event.payload as { readiness?: { ready?: unknown } } | undefined;
-            if (payload?.readiness?.ready === true) {
-                // A page reload drops the main-world token and re-captures it.
-                // Refresh settings too instead of leaving the header stuck on
-                // "needs refresh".
-                void current.reloadSettings();
-            }
-            void current.reloadNetwork();
-        }
-        if (event.type === 'network.queue') {
-            void current.reloadNetwork();
-        }
-        if (event.type === 'job.queue.progress') {
-            const payload = event.payload as { runId?: unknown; progress?: unknown } | undefined;
-            if (payload && typeof payload.runId === 'string' && payload.progress && typeof payload.progress === 'object') {
-                current.applyQueueProgress(payload.progress as JobQueueProgress);
-            }
-        }
+        dispatchPortalEvent(event, handlersRef.current);
     }), [portal]);
 }

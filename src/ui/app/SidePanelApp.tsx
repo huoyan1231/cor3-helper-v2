@@ -224,6 +224,7 @@ export function SidePanelApp({
         reloadAutoDaily: daily.loadAutoDaily,
         reloadAutoExpedition: expeditions.loadAutoExpedition,
         reloadExpeditions: expeditions.loadExpeditions,
+        reloadDroneMission: droneMission.reloadWs,
         applyQueueProgress: jobQueue.applyQueueProgress,
     });
 
