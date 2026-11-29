@@ -4,7 +4,12 @@ import { selectMercenary } from '../../../domains/expeditions/selection.js';
 import { MERC_EXPEDITION_PROFILES, mercProfileKeyForMarket } from '../../../domains/expeditions/profiles.js';
 import { totalCostInfo } from '../../../application/expeditions/service.js';
 import { expeditionCreditBudget } from '../../../application/expeditions/credits.js';
-import { isExpeditionReady, isExpeditionSettled } from '../../../domains/expeditions/model.js';
+import {
+    isExpeditionFailedOrExpired,
+    isExpeditionPastEnd,
+    isExpeditionReady,
+    occupiesExpeditionSlot,
+} from '../../../domains/expeditions/model.js';
 import { AUTO_EXPEDITION_RETRY_ALARM } from './alarm-ids.js';
 import { humanDelay, readWithRetry } from './delay.js';
 import {
@@ -232,13 +237,13 @@ export async function launchExpedition(ctx: ExpeditionLaunchContext): Promise<vo
         return;
     }
     state.lastViewAt = deps.clock.now();
-    const stillActive = [...activeCheck.value.active, ...activeCheck.value.archived].filter((entry) => {
-        const status = entry.status.toUpperCase();
-        return !isExpeditionReady(entry)
-            && !isExpeditionSettled(entry)
-            && !status.includes('FAILED')
-            && !status.includes('EXPIRED');
-    });
+    // A completed-but-unclaimed row keeps the game's single expedition slot
+    // until its container is collected. Archived ready rows are stale rewards;
+    // a row whose endsAt has passed is also stale, never a slot owner.
+    const stillActive = [
+        ...activeCheck.value.active.filter((entry) => occupiesExpeditionSlot(entry) && !isExpeditionPastEnd(entry, deps.clock.now())),
+        ...activeCheck.value.archived.filter((entry) => !isExpeditionReady(entry) && !isExpeditionFailedOrExpired(entry) && !isExpeditionPastEnd(entry, deps.clock.now())),
+    ];
     const stillDecisionActive = activeCheck.value.decisions.length > 0;
     if (stillActive.length > 0 || stillDecisionActive) {
         state.last = {
@@ -318,7 +323,13 @@ export async function launchExpedition(ctx: ExpeditionLaunchContext): Promise<vo
         };
         deps.logger.warn('auto-expedition', 'Expedition launch failed', { mercenary: selected.mercenary.name, message: launched.error.message });
         if (creditFailure) await ctx.scheduleRetry(AUTO_EXPEDITION_CREDIT_RETRY_MS, AUTO_EXPEDITION_CREDIT_WAIT_REASON);
-        else if (/maximum\s+1\s+active|already active|active expedition/i.test(launched.error.message)) {
+        else if (/maximum\s+\d+\s+active|already active|active expedition|already (?:have|has) an active expedition/i.test(launched.error.message)) {
+            // A completed-but-unclaimed row still owns the single slot. This is
+            // transient, so wait with a persisted reason instead of disabling.
+            state.last = {
+                ...state.last,
+                message: 'An expedition slot is still occupied; retrying later',
+            };
             await ctx.scheduleRetry(AUTO_EXPEDITION_ACTIVE_RETRY_MS, AUTO_EXPEDITION_ACTIVE_WAIT_REASON);
         } else if (/maintenance|unreachable|no route|ROUTE_FAILED/i.test(launched.error.message)) {
             await ctx.scheduleMaintenanceRetry(AUTO_EXPEDITION_RETRY_ALARM);

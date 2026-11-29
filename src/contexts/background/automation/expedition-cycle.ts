@@ -4,9 +4,10 @@ import { MERC_EXPEDITION_PROFILES, mercProfileKeyForMarket, mercProfileMatchesLo
 import {
     chooseDecisionOption,
     chooseScoredDecisionOption,
+    isExpeditionFailedOrExpired,
     isExpeditionPastEnd,
     isExpeditionReady,
-    isExpeditionSettled,
+    occupiesExpeditionSlot,
     type ExpeditionDecision,
     type DecisionPolicy,
 } from '../../../domains/expeditions/model.js';
@@ -20,6 +21,8 @@ import {
     AUTO_EXPEDITION_ACTIVE_WAIT_REASON,
     AUTO_EXPEDITION_CREDIT_RETRY_MS,
     AUTO_EXPEDITION_CREDIT_WAIT_REASON,
+    EXPEDITION_OPENED_STATE_KEY,
+    EXPEDITION_OPENED_TTL_MS,
     EXPEDITION_PAYOUT_STATE_KEY,
     MYSTERY_EGG_STATE_KEY,
 } from './expedition-types.js';
@@ -164,7 +167,9 @@ export class ExpeditionCycle {
                     this.deps.scheduler.create(AUTO_EXPEDITION_RETRY_ALARM, { when: this.deps.clock.now() + AUTO_EXPEDITION_CONNECTION_RETRY_MS });
                     return;
                 }
-                const payout = await this.deps.service.payout(home.marketId);
+                const payout = await this.deps.service.payout(home.marketId, {
+                    skipIds: await this.openedExpeditionSkipIds(),
+                });
                 if (!payout.ok) {
                     this.state.last = {
                         at: this.deps.clock.now(),
@@ -188,10 +193,12 @@ export class ExpeditionCycle {
                     return;
                 }
                 paid = payout.value.opened;
+                await this.recordOpenedExpeditions(payout.value.payouts);
                 if (payout.value.ready > 0) void this.deps.runAutoMail();
                 this.deps.logger.info('auto-expedition', 'Completed expedition payout checked', {
                     ready: payout.value.ready,
                     opened: payout.value.opened,
+                    terminal: payout.value.terminal,
                     failed: payout.value.failed.length,
                 });
                 for (const failure of payout.value.failed) {
@@ -202,6 +209,7 @@ export class ExpeditionCycle {
                 const payoutSummary = payout.value.payouts.map((entry) => ({
                     expeditionId: entry.expeditionId,
                     opened: entry.opened,
+                    terminal: entry.terminal === true,
                     riskScore: entry.riskScore,
                     outcome: entry.outcome,
                     completedAt: entry.completedAt,
@@ -267,7 +275,9 @@ export class ExpeditionCycle {
                     await this.pauseForCredits(creditFailure.message);
                     return;
                 }
-                if (payout.value.ready > payout.value.opened) {
+                // Expired/consumed rows can never pay out; counting them as
+                // blocked made Auto Expedition retry for hours without launching.
+                if (payout.value.ready > payout.value.opened + payout.value.terminal) {
                     this.state.last = {
                         at: this.deps.clock.now(),
                         decisions,
@@ -309,14 +319,13 @@ export class ExpeditionCycle {
             const decisionHandling = await this.handleDecisionState(home.marketId, overview.value.decisions, current);
             if (decisionHandling.waiting) return;
             decisions = decisionHandling.responded;
-            const active = [...overview.value.active, ...overview.value.archived].filter((entry) => {
-                const status = entry.status.toUpperCase();
-                return !isExpeditionReady(entry)
-                    && !isExpeditionSettled(entry)
-                    && !isExpeditionPastEnd(entry, this.deps.clock.now())
-                    && !status.includes('FAILED')
-                    && !status.includes('EXPIRED');
-            });
+            // A completed-but-unclaimed expedition still occupies the game's
+            // single slot. Archived ready rows are stale rewards, not a slot.
+            // An expired row is stale too, never a slot owner.
+            const active = [
+                ...overview.value.active.filter((entry) => occupiesExpeditionSlot(entry) && !isExpeditionPastEnd(entry, this.deps.clock.now())),
+                ...overview.value.archived.filter((entry) => !isExpeditionReady(entry) && !isExpeditionFailedOrExpired(entry) && !isExpeditionPastEnd(entry, this.deps.clock.now())),
+            ];
             // A pending decision always belongs to an in-progress expedition. If the
             // active list is temporarily empty or an entry was dropped by schema
             // validation, this still prevents a duplicate launch.
@@ -594,6 +603,40 @@ export class ExpeditionCycle {
             mode: next.mode,
         });
         return { waiting: false, responded: 1 };
+    }
+
+    /** Collected row ids that should not be probed again for a while. */
+    private async openedExpeditionSkipIds(): Promise<ReadonlySet<string>> {
+        const stored = await this.deps.state.get(EXPEDITION_OPENED_STATE_KEY);
+        return new Set(Object.keys(this.recentlyOpened(stored.payload)));
+    }
+
+    private recentlyOpened(payload: Readonly<Record<string, unknown>>): Record<string, number> {
+        const raw = payload.opened;
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+        const now = this.deps.clock.now();
+        const result: Record<string, number> = {};
+        for (const [id, at] of Object.entries(raw)) {
+            if (typeof at === 'number' && now - at < EXPEDITION_OPENED_TTL_MS) result[id] = at;
+        }
+        return result;
+    }
+
+    private async recordOpenedExpeditions(
+        payouts: readonly { readonly expeditionId: string; readonly opened: boolean; readonly terminal?: boolean }[],
+    ): Promise<void> {
+        const stored = await this.deps.state.get(EXPEDITION_OPENED_STATE_KEY);
+        const opened = this.recentlyOpened(stored.payload);
+        const now = this.deps.clock.now();
+        let changed = false;
+        for (const payout of payouts) {
+            if (!payout.opened || payout.terminal === true) continue;
+            if (opened[payout.expeditionId] !== undefined) continue;
+            opened[payout.expeditionId] = now;
+            changed = true;
+        }
+        if (!changed) return;
+        await this.deps.state.set(EXPEDITION_OPENED_STATE_KEY, { phase: 'done', payload: { opened } });
     }
 
     private async readHomeCredits(marketId: string): Promise<number | null> {

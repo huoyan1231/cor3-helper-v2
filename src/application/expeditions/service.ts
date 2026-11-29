@@ -17,6 +17,16 @@ import {
 } from '../../domains/expeditions/model.js';
 import { shouldInsureMerc, type MercenaryCandidate, type MercMarketKey } from '../../domains/expeditions/selection.js';
 
+/**
+ * Opening these rows can never succeed again, so they must be excluded from
+ * the "still waiting for payment" gate instead of retried forever. Without
+ * this, an expired archived expedition blocked every later launch for hours.
+ */
+export function isTerminalPayoutError(message: string): boolean {
+    return /loot has expired|already (?:fully )?collected|already (?:been )?opened|container (?:not found|missing|unavailable)|no loot/i.test(message)
+        || /\bexpired\b/i.test(message);
+}
+
 export interface ExpeditionPort {
     getActive(): Promise<Result<unknown, { readonly code: string; readonly message: string }>>;
     getArchived(): Promise<Result<unknown, { readonly code: string; readonly message: string }>>;
@@ -35,12 +45,28 @@ export interface ExpeditionPayout {
     readonly completedAt: string | null;
     readonly items: readonly ExpeditionLootItem[];
     readonly opened: boolean;
+    /**
+     * The row can never be opened again (loot expired, container already
+     * consumed). It must not block later expedition launches.
+     */
+    readonly terminal?: boolean;
     readonly error: string | null;
+}
+
+export interface ExpeditionPayoutOptions {
+    /**
+     * Rows collected shortly before. The game can answer `open.container`
+     * successfully without ever setting `containerOpenedAt`, which made the
+     * helper re-open the same archived row (and run the mailbox) every cycle.
+     */
+    readonly skipIds?: ReadonlySet<string>;
 }
 
 export interface ExpeditionPayoutResult {
     readonly ready: number;
     readonly opened: number;
+    /** Claimable rows that can never pay out (expired/consumed loot). */
+    readonly terminal: number;
     readonly failed: readonly { readonly expeditionId: string; readonly message: string }[];
     /** Per-expedition payment details, recorded internally but not rendered. */
     readonly payouts: readonly ExpeditionPayout[];
@@ -295,28 +321,33 @@ export class ExpeditionService {
         return ok(candidates);
     }
 
-    async payout(marketId: string): Promise<Result<ExpeditionPayoutResult, { readonly code: string; readonly message: string }>> {
-        const ready = await this.readyExpeditions(marketId);
+    async payout(
+        marketId: string,
+        options: ExpeditionPayoutOptions = {},
+    ): Promise<Result<ExpeditionPayoutResult, { readonly code: string; readonly message: string }>> {
+        const ready = await this.readyExpeditions(marketId, options.skipIds);
         if (!ready.ok) return ready;
         const failed: { expeditionId: string; message: string }[] = [];
         const payouts: ExpeditionPayout[] = [];
         let opened = 0;
+        let terminal = 0;
         for (const expedition of ready.value) {
             const result = await this.expeditions.openContainer(expedition.id);
             if (!result.ok) {
-                // The game can keep a COMPLETED expedition visible after its
-                // container was already collected. Treat that as paid instead
-                // of blocking every later cycle on the same row.
-                if (/already.*(?:fully\s+)?collected|loot has expired/i.test(result.error.message)) {
-                    opened++;
+                // The game keeps completed/expired rows visible long after they
+                // can pay out. Treating them as permanent claimables blocked
+                // every later launch (ready > opened) for hours.
+                if (isTerminalPayoutError(result.error.message)) {
+                    terminal++;
                     payouts.push({
                         expeditionId: expedition.id,
                         riskScore: expedition.riskScore,
                         outcome: expedition.outcome,
                         completedAt: expedition.completedAt ?? null,
                         items: [],
-                        opened: true,
-                        error: null,
+                        opened: false,
+                        terminal: true,
+                        error: result.error.message,
                     });
                     continue;
                 }
@@ -344,14 +375,17 @@ export class ExpeditionService {
                 error: null,
             });
         }
-        return ok({ ready: ready.value.length, opened, failed, payouts });
+        return ok({ ready: ready.value.length, opened, terminal, failed, payouts });
     }
 
-    async readyExpeditions(marketId: string): Promise<Result<readonly ActiveExpedition[], { readonly code: string; readonly message: string }>> {
+    async readyExpeditions(
+        marketId: string,
+        skipIds?: ReadonlySet<string>,
+    ): Promise<Result<readonly ActiveExpedition[], { readonly code: string; readonly message: string }>> {
         const overview = await this.overview(marketId, { includeMercenaries: false, includeConfig: false });
         if (!overview.ok) return overview;
         return ok([...overview.value.active, ...overview.value.archived]
-            .filter((entry) => isExpeditionReady(entry) && entry.containerOpenedAt === null));
+            .filter((entry) => isExpeditionReady(entry) && entry.containerOpenedAt === null && !skipIds?.has(entry.id)));
     }
 
     async openContainer(expeditionId: string): Promise<Result<unknown, { readonly code: string; readonly message: string }>> {

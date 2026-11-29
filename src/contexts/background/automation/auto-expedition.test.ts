@@ -40,6 +40,7 @@ function harness(overrides: { readonly settings?: Partial<SettingsV1> } = {}) {
             lootScore: null,
             hasInsurance: null,
             endsAt: null,
+            containerOpenedAt: null,
         }],
         archived: [],
         mercenaries: [],

@@ -5,8 +5,8 @@
 - **Method:** static source review of popup, content scripts, MAIN-world hooks, background scheduler, bridge contracts, tests, build/release config, and architecture docs
 - **Status legend for v1 → v2:** `Implemented` = equivalent user capability exists; `Partial` = core exists but visible scope/behavior differs; `Missing` = no counterpart found; `Unknown` = cannot confirm without runtime QA
 - **Caveat:** this is not a runtime parity sign-off. The 2.0 release line is complete; the displayed version is now the plain `<version>` (no `-salta` suffix, no local build counter), while release tags and artifact names still use `<version>-salta`. Historical sections retain their original development labels.
-- **Last verified:** 2026-11-28 against `2.5.12` after merging upstream/v2 through v2.0.13 (Part 96 records the unified maintenance panel; Parts 97-98 record the 3-hour credit wait and the auto-expedition unblock fixes; Part 99 records the Overview-driven credit recheck; Part 100 records the socket-ready drone-build recheck; Part 101 records the expired-expedition launch guard) (Part 95 records the second fork merge) (Part 47 records the v2.3.x drone-tab work; Part 49 records the v2.4.0 inventory bulk-sell addition; Part 50 records the tracker tab-switch fix; Part 51 records the per-item quantity modal; Part 52 records the mission-surplus sale; Part 53 records the full-test bug-fix pass; Part 54 records the versionCode-based update detection restore; Parts 55-62 record the fork's maintenance, config, cache-loading and UI fixes; Parts 74-77 cover the ordered force-maintenance catalog, run-state liveness, event-driven speedup and the retired veterans dropdown option; Parts 78-79 record the merged upstream v2.0.9/v2.0.10 loadout, preflight and requirement-mode work, renumbered to avoid the original Part 71/72 collision with fork history; Parts 80-94 append the merged upstream v2.0.10-v2.0.13 history (valuable maintenance, draggable panels, expedition easter egg, toolbar window menu, Founders Portal link, unreachable job target, retained debug logs, stuck minigame recovery and credit alignment), renumbered from the original upstream Parts 73-87 to avoid colliding with fork history; older Parts keep their original version labels)
-- **Current verification:** `npm run typecheck`, `npm run lint`, `npm test` (156 files / 1278 tests) and `npm run build` all pass.
+- **Last verified:** 2026-11-29 against `2.5.12` after merging upstream/v2 through v2.0.14 (Part 96 records the unified maintenance panel; Parts 97-98 record the 3-hour credit wait and the auto-expedition unblock fixes; Part 99 records the Overview-driven credit recheck; Part 100 records the socket-ready drone-build recheck; Part 101 records the expired-expedition launch guard; Parts 102-105 append the merged upstream v2.0.13/v2.0.14 fixes — terminal rewards, slot wait, opened-row dedupe, Data Upload preflight and drone/expedition history — renumbered from the original upstream Parts 88-91 to avoid colliding with fork history) (Part 95 records the second fork merge) (Part 47 records the v2.3.x drone-tab work; Part 49 records the v2.4.0 inventory bulk-sell addition; Part 50 records the tracker tab-switch fix; Part 51 records the per-item quantity modal; Part 52 records the mission-surplus sale; Part 53 records the full-test bug-fix pass; Part 54 records the versionCode-based update detection restore; Parts 55-62 record the fork's maintenance, config, cache-loading and UI fixes; Parts 74-77 cover the ordered force-maintenance catalog, run-state liveness, event-driven speedup and the retired veterans dropdown option; Parts 78-79 record the merged upstream v2.0.9/v2.0.10 loadout, preflight and requirement-mode work, renumbered to avoid the original Part 71/72 collision with fork history; Parts 80-94 append the merged upstream v2.0.10-v2.0.13 history (valuable maintenance, draggable panels, expedition easter egg, toolbar window menu, Founders Portal link, unreachable job target, retained debug logs, stuck minigame recovery and credit alignment), renumbered from the original upstream Parts 73-87 to avoid colliding with fork history; older Parts keep their original version labels)
+- **Current verification:** `npm run typecheck`, `npm run lint`, `npm test` (156 files / 1288 tests) and `npm run build` all pass.
 
 ## Current completion snapshot (`2.5.12`)
 
@@ -609,8 +609,8 @@ Residual risk: these changes have unit coverage but still need a live-game smoke
 
 - `npm run typecheck` — pass
 - `npm run lint` — pass
-- `npm test` — 130 files / 1093 tests pass
-- `npm run build` — pass, `2.0.13-salta.336`
+- `npm test` — 131 files / 1103 tests pass
+- `npm run build` — pass, `2.0.14-salta.339`
 
 ---
 
@@ -1730,3 +1730,44 @@ Root causes and fixes recorded from real user logs (`B.log`, `C.log`, `A.log`) a
 - A game row can stay in `IN_PROGRESS` well past its `endsAt` (and live in the archived room). `mapExpeditionOverview()` used to promote any archived `IN_PROGRESS` row into `active`, so one stale row was reported as `active=1` for hours and `ExpeditionCycle` refused to launch anything, even though payout showed `ready:0`.
 - `isExpeditionPastEnd()` now excludes rows whose `endsAt` has passed from both that archived-to-active promotion and the cycle's active guard. `mapExpeditionOverview()` accepts an injectable `now`; a missing or unparsable `endsAt` keeps the old behavior, and a genuinely future `endsAt` still blocks a launch.
 - Verification: typecheck, oxlint, Vitest (156 files / 1278 tests) and production build pass.
+
+---
+
+# Part 102 — Expired expedition loot, Data Upload priming and status labels (upstream 2.0.13-salta.337)
+
+- **Expired expedition loot (user log A/B):** `openContainer` rows that answer `Loot has expired`, `already fully collected`, `container not found` or `no loot` are now reported as `terminal` instead of failed. `ExpeditionPayoutResult` gained `terminal`, and the launch gate uses `ready > opened + terminal`. Before this, four expired archived rows kept `ready=4, opened=0` and Auto Expedition retried every 60 seconds for ~45 minutes without launching; the UI showed the generic "Data fetch failed" label. Real connection failures still block and retry.
+- **Data Upload (user log B):** `uploadFile` now loads the server file list (`sai get.files`) before `file.upload`, matching v1. Without the priming the game answered `sai-files-not-available` and the job kept retrying forever. The read is best-effort; a failed list still attempts the upload.
+- **Status labels (user log C):** the Overview extension-status summary now maps `market-not-reachable` / `MARKET_FETCH_FAILED` to "Market data fetch failed" instead of the generic "Data fetch failed". The underlying failures were transient market fetches that already used the Complete retry and market retry queue; no logic change was needed.
+- **Verification:** typecheck, lint, build and Vitest (130 files / 1097 tests) pass at build `2.0.13-salta.337`.
+
+---
+
+# Part 103 — Expedition slot ownership and collection dedupe (upstream 2.0.13-salta.338)
+
+- **Slot ownership:** the game keeps a completed-but-unclaimed expedition in its single slot until the container is collected. `occupiesExpeditionSlot()` now treats any `active` row with `containerOpenedAt === null` (including COMPLETED) as occupied, while archived ready rows and FAILED/EXPIRED rows stay non-blocking. Both the cycle gate and the pre-launch re-check use it; before this the helper launched into `Maximum 1 active expedition allowed` whenever auto-pay was off.
+- **Transient launch rejection:** `Maximum N active expedition allowed` is now a 1-minute wait (`AUTO_EXPEDITION_SLOT_BUSY_RETRY_MS`) instead of `disable`. Only configuration/capability failures still disable Auto Expedition.
+- **Collection dedupe:** successfully opened rows are recorded in `auto-expedition-opened` for 6 hours and passed to `payout()` as `skipIds`, so a row whose `containerOpenedAt` never updates (the game answers OK anyway) is not re-opened every cycle and no longer triggers a mailbox claim each time.
+- **Tests:** new domain coverage for slot ownership and service coverage for the skip set.
+- **Verification:** typecheck, lint, build and Vitest (131 files / 1102 tests) pass at build `2.0.13-salta.338`.
+
+---
+
+# Part 104 — Release 2.0.14-salta (upstream)
+
+- **Version:** `package.json` `2.0.14`; release artifact `2.0.14-salta`; local build identity `2.0.14-salta.338`.
+- **Expedition rewards:** expired or already-consumed loot is terminal, so old archived rows no longer postpone every launch (log A/B).
+- **Expedition slot:** a completed-but-unclaimed expedition keeps the game's slot; the launch gate now waits for it, and `Maximum N active expedition allowed` retries after one minute instead of disabling Auto Expedition (log C).
+- **Collection dedupe:** opened rows are remembered for six hours, so a row whose `containerOpenedAt` never updates is not re-opened every cycle (nor triggers a mailbox claim each time).
+- **Data Upload:** the server file list is primed with `sai get.files` before `file.upload`, fixing `sai-files-not-available`.
+- **Status label:** market fetch failures show "Market data fetch failed" instead of the generic label.
+- **Packaging:** draft release only; the tag is created when the release is published.
+- **Verification:** typecheck, lint, build and Vitest (131 files / 1102 tests) pass at build `2.0.14-salta.338`.
+
+---
+
+# Part 105 — Expedition and drone history panels (upstream 2.0.14-salta.339)
+
+- **Mercenary loot:** each history card shows the expedition's collected loot as compact chips (image, name, quantity, tier) when the overview provides it.
+- **Scrollable history:** both history lists use a fixed 260px scroll area matching the inventory item list, so long archives no longer stretch the card.
+- **Drone history:** the drone tab gained a History fold backed by `get.archived`. The mapping now keeps outcome, location, final risk, damage dealt, completion time and loot items (v1 parity); the persisted drone cache and portal schema were extended to match.
+- **Verification:** typecheck, lint, build and Vitest (131 files / 1103 tests) pass at build `2.0.14-salta.339`.
