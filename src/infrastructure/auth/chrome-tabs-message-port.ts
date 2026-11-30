@@ -2,6 +2,24 @@ import type { TabMessagePort } from './chrome-tab-auth-adapter.js';
 
 import { encodeTabRequest, decodeTabResponse } from '../../contracts/tab.js';
 
+/**
+ * Only these hosts receive the game content script (see manifest.json).
+ * A wildcard `*.cor3.gg` also matches community/forum hosts, which have no
+ * content script and must never be treated as the game tab — otherwise
+ * auto page refresh reloads the forum instead of the game.
+ */
+const GAME_TAB_URLS = ['https://cor3.gg/*', 'https://os.cor3.gg/*'] as const;
+const GAME_TAB_HOSTS = new Set<string>(['cor3.gg', 'os.cor3.gg']);
+
+function isGameTabUrl(url: string | undefined): boolean {
+    if (typeof url !== 'string' || url.length === 0) return false;
+    try {
+        return GAME_TAB_HOSTS.has(new URL(url).hostname.toLowerCase());
+    } catch {
+        return false;
+    }
+}
+
 export class ChromeTabsMessagePort implements TabMessagePort {
     private preferredTabId: number | null = null;
 
@@ -15,15 +33,19 @@ export class ChromeTabsMessagePort implements TabMessagePort {
 
     async findCor3Tab(): Promise<number | null> {
         return new Promise((resolve) => {
-            chrome.tabs.query({ url: '*://*.cor3.gg/*' }, (tabs) => {
-                if (this.preferredTabId !== null && tabs.some((tab) => tab.id === this.preferredTabId)) {
+            chrome.tabs.query({ url: [...GAME_TAB_URLS] }, (tabs) => {
+                const gameTabs = tabs.filter((tab) => isGameTabUrl(tab.url));
+                // The preferred tab is set only by a ready game page, but it may
+                // have navigated since; confirm it is still a game host.
+                if (this.preferredTabId !== null
+                    && gameTabs.some((tab) => tab.id === this.preferredTabId)) {
                     resolve(this.preferredTabId);
                     return;
                 }
-                // Prefer the tab the user is looking at when it is a cor3 page;
-                // otherwise fall back to the first cor3 tab like v1 did.
-                const active = tabs.find((tab) => tab.active && typeof tab.url === 'string' && /cor3\.gg/.test(tab.url));
-                resolve(active?.id ?? tabs[0]?.id ?? null);
+                // Prefer the tab the user is looking at when it is a game page;
+                // otherwise fall back to the first game tab like v1 did.
+                const active = gameTabs.find((tab) => tab.active);
+                resolve(active?.id ?? gameTabs[0]?.id ?? null);
             });
         });
     }
