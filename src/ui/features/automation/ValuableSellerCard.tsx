@@ -7,6 +7,7 @@ import type {
     ValuableRunState,
     ValuableSellOptions,
 } from '../../../application/popup/portal.js';
+import { formatTime } from '../../../kernel/time-format.js';
 import { InfoTip } from '../../components/InfoTip.js';
 import { AutomationCard } from '../../components/AutomationCard.js';
 import { Modal } from '../../components/Modal.js';
@@ -60,7 +61,7 @@ function phaseLabel(progress: ValuableProgress | MaintenanceForceProgress, tr: T
 
 function formatReportTime(value: number | null, tr: TranslateSource): string {
     if (value === null) return tr('never');
-    return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return formatTime(value);
 }
 
 function formatCountdown(target: string | null, now: number, tr: TranslateSource): string {

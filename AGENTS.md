@@ -126,6 +126,13 @@ Upstream `v2` merge (2026-11-28, through v2.0.13):
 - Where both sides solved the same problem, the fork's product behavior is kept as primary and upstream's safety layer is added: bounded `+1` decrypt retry is only a fallback after requirement-mode planning; completion barriers use upstream's `unconfirmed`-only release while keeping the fork's minigame guard and v1 ordering; `useJobs` keeps warm bootstrap plus upstream's monotonic snapshot guards.
 - Upstream v2.0.10-v2.0.13 feature-inventory Parts 73-87 are recorded as fork Parts 80-94; Part 95 documents this merge.
 
+Upstream `v2` merge (2026-12-01, through v2.0.15):
+
+- Fork identity remains authoritative: `version: 2.5.15`, `releaseLabel: huoyan1231`, `cor3Fork.versionCode` and `bump.mjs`; upstream's `build` / `bump:build` identity is not adopted. This merge commit increments `versionCode` by one.
+- Auto Expedition adopts upstream temporary pauses (`pauseNotice`, `nextActionAt`, 5/10/20-minute backoff and 30/60/120-second network retries) for resting, unavailable, price-capped and network-only failures. Fork-specific waits remain authoritative: insufficient credits keep `waitReason: 'credits'` with the 3-hour fallback and Overview-driven immediate recheck; an occupied slot keeps `waitReason: 'active'` with the 60-second retry; timeout and lease contention keep the short retry re-arm. `readPauseNotice()` and `AUTO_EXPEDITION_CONNECTION_RETRY_MS` are shared helpers so coordinator and cycle do not duplicate them. Mercenary refresh/decision buttons keep their `running` guard.
+- Update detection still reads the fork `update.json` and decides only from integer `versionCode` (remote strictly greater than local). The upstream GitHub Releases fetch and semantic-version decision were not adopted. `releaseNotes` is an optional display-only contract/UI field with no fork-side producer.
+- Upstream loadout maximize, Terminal Hack log parsing, 24-hour timestamp formatting, drone pending decisions, server-target rejection tags and adaptive expedition polling are retained. Feature-inventory Parts 108-113 record the upstream v2.0.15 work renumbered from upstream Parts 92-97.
+
 Auto Jobs report freshness:
 
 - `AutoFinish.last` is persisted and restored on background startup. It must not override a newer `AutoJobsSnapshot`: `selectShownJobReport()` prefers a live Auto Finish run, then a last report only when its timestamp is at least as new as `snapshotAt`, otherwise it falls back to the current snapshot. Do not copy the persisted `last` report into the manual `jobReport` on load.

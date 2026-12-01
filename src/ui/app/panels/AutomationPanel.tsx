@@ -143,8 +143,11 @@ export function AutomationPanel({
                     panelOpen={panelOpen}
                     updatePanelOpen={settings.updatePanelOpen}
                     onToggleMerc={expeditions.toggleAutoExpedition}
+                    onDismissMercNotice={expeditions.dismissDisableNotice}
+                    onDismissPauseNotice={expeditions.dismissPauseNotice}
                     onToggleDrone={drone.toggleAutoDrone}
                     onRunDrone={drone.autoRunDrone}
+                    onRespondDroneDecision={drone.respondDroneEvent}
                     onCancelMercPreparation={expeditions.cancelMercPreparation}
                     onLoadMerc={expeditions.loadExpeditions}
                     onRespondDecision={expeditions.respondDecision}

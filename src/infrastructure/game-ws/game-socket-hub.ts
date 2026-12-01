@@ -3,6 +3,7 @@ import type { RawNetworkMap } from '../../contracts/map.js';
 import { rawMarketSnapshotSchema, type RawMarketSnapshot } from '../../contracts/market.js';
 import { normalizeSaiFile, normalizeSaiFiles, type SaiFileEntry } from '../../contracts/sai.js';
 import type { GameError } from '../../application/game/ports.js';
+import { mapDroneEvent } from '../../application/drone/map.js';
 import { isGameReady, type GameReadiness } from '../../contracts/game-readiness.js';
 import { err, ok, type Result } from '../../kernel/result.js';
 
@@ -905,7 +906,6 @@ export class GameSocketHub {
             launch: { action: 'launch', timeoutMs: 20000 },
             resolveEvent: { action: 'resolve.event', timeoutMs: 15000 },
             repair: { action: 'repair', timeoutMs: 20000 },
-            getEvent: { action: 'get.event', timeoutMs: 1000 },
         };
         const entry = actions[kind];
         if (!entry) return err({ code: 'GAME_UNKNOWN_ACTION', message: `Unknown drone action: ${kind}` });
@@ -1648,6 +1648,14 @@ export class GameSocketHub {
         this.recordFrame('in', eventName, action ?? '', text, sanitizeSocketUrl(this.sockets.get(ws)?.url ?? null));
         if (eventName === 'error') {
             const errorText = payloadErrorMessage(payload.error ?? payload.message ?? payload.data, '');
+            // Keep the game's own error frames in the automation log. Without
+            // this an `unknown-action` toast in the game had no extension-side
+            // evidence; the pending request names identify the culprit.
+            this.notifyHost('warn', 'Game error frame', {
+                action: action ?? null,
+                message: errorText,
+                pending: [...this.pendingRequests.keys()].slice(0, 8),
+            });
             if (/token[-\s]?expired|invalid-access-token|unauthori[sz]ed/i.test(errorText)) {
                 this.handleAuthExpiry();
                 return;
@@ -1761,7 +1769,9 @@ export class GameSocketHub {
                 this.minigameLock = { lockExpiresAt, at: Date.now() };
             }
         }
-        if (eventName === 'drone-missions' && action === 'event') this.lastDroneEvent = payload.data;
+        if (eventName === 'drone-missions' && action === 'event') {
+            this.lastDroneEvent = mapDroneEvent(payload.data) ? payload.data : null;
+        }
         if (eventName === 'drone-missions' && action === 'completed') this.lastDroneCompleted = payload.data;
         if (eventName === 'drone-build' && payload.data !== undefined) {
             // The frame text in frameLog is truncated, so cache the parsed

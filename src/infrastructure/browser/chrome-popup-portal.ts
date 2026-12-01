@@ -152,6 +152,10 @@ const autoExpeditionStatusSchema = z.object({
     dataStale: z.boolean(),
     preparation: expeditionPreparationSchema.nullable(),
     decision: autoExpeditionDecisionSchema.nullable().optional(),
+    disableNotice: z.object({ at: z.number(), reason: z.string() }).strict().nullable().optional(),
+    phase: z.enum(['idle', 'preparing', 'running', 'waiting', 'blocked', 'done']).optional(),
+    nextActionAt: z.number().nullable().optional(),
+    pauseNotice: z.object({ at: z.number(), reason: z.string(), nextAt: z.number(), attempt: z.number() }).strict().nullable().optional(),
     egg: expeditionMysteryEggSchema.nullable(),
     last: z.object({
         at: z.number(),
@@ -204,6 +208,21 @@ const droneArchivedMissionSchema = z.object({
     completedAt: z.string().nullable(),
     loot: z.array(droneArchivedLootSchema),
 }).strict();
+const droneEventOptionSchema = z.object({
+    id: z.string(),
+    label: z.string(),
+    lootDelta: z.number(),
+    riskDelta: z.number(),
+    risk: z.number().nullable(),
+    requiredModuleId: z.string().nullable(),
+}).strict();
+const droneEventSchema = z.object({
+    missionId: z.string(),
+    eventId: z.string(),
+    type: z.string(),
+    riskScore: z.number().nullable(),
+    options: z.array(droneEventOptionSchema),
+}).strict();
 export const droneStateSchema = z.object({
     drone: droneStatusSchema.nullable(),
     battery: z.number(),
@@ -212,6 +231,7 @@ export const droneStateSchema = z.object({
     activeMissionId: z.string().nullable(),
     missions: z.array(droneMissionSchema),
     archived: z.array(droneArchivedMissionSchema),
+    event: droneEventSchema.nullable().optional(),
 }).strict();
 const dailyHackSchema = z.object({
     solved: z.boolean(),
@@ -964,6 +984,10 @@ export class ChromePopupPortal implements PopupPortal {
         return this.client.request('drone.autoRun', {}, droneAutoResultSchema, 120000) as Promise<{ ok: true; value: DroneAutoResult } | { ok: false; error: { code: string; message: string } }>;
     }
 
+    resolveDroneEvent(eventId: string, optionId: string, missionId?: string): Promise<{ ok: true; value: void } | { ok: false; error: { code: string; message: string } }> {
+        return this.client.request('drone.resolve', { eventId, optionId, ...(missionId ? { missionId } : {}) }, z.undefined(), 20000);
+    }
+
     autoExpeditionStatus(): Promise<{ ok: true; value: AutoExpeditionStatus } | { ok: false; error: { code: string; message: string } }> {
         return this.client.request('expeditions.autoStatus', {}, autoExpeditionStatusSchema, 10000) as Promise<{ ok: true; value: AutoExpeditionStatus } | { ok: false; error: { code: string; message: string } }>;
     }
@@ -979,6 +1003,14 @@ export class ChromePopupPortal implements PopupPortal {
 
     disableAutoExpedition(): Promise<{ ok: true; value: unknown } | { ok: false; error: { code: string; message: string } }> {
         return this.client.request('expeditions.autoDisable', {}, z.unknown(), 10000);
+    }
+
+    dismissExpeditionDisableNotice(): Promise<{ ok: true; value: void } | { ok: false; error: { code: string; message: string } }> {
+        return this.client.request('expeditions.dismissDisableNotice', {}, z.undefined(), 10000);
+    }
+
+    dismissExpeditionPauseNotice(): Promise<{ ok: true; value: void } | { ok: false; error: { code: string; message: string } }> {
+        return this.client.request('expeditions.dismissPauseNotice', {}, z.undefined(), 10000);
     }
 
     autoDailyStatus(): Promise<{ ok: true; value: AutoDailyStatus } | { ok: false; error: { code: string; message: string } }> {

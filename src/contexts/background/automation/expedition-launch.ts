@@ -15,13 +15,12 @@ import { humanDelay, readWithRetry } from './delay.js';
 import {
     AUTO_EXPEDITION_ACTIVE_RETRY_MS,
     AUTO_EXPEDITION_ACTIVE_WAIT_REASON,
+    AUTO_EXPEDITION_CONNECTION_RETRY_MS,
     AUTO_EXPEDITION_CREDIT_RETRY_MS,
     AUTO_EXPEDITION_CREDIT_WAIT_REASON,
     MYSTERY_EGG_STATE_KEY,
 } from './expedition-types.js';
 import type { AutoExpeditionDeps, AutoExpeditionLast, ExpeditionPreparation, ExpeditionRunState } from './expedition-types.js';
-
-const AUTO_EXPEDITION_CONNECTION_RETRY_MS = 30_000;
 
 type SelectedMercenary = NonNullable<ReturnType<typeof selectMercenary>>;
 
@@ -38,6 +37,8 @@ export interface ExpeditionLaunchContext {
     /** Pause this cycle and retry later instead of permanently disabling automation. */
     scheduleRetry(delayMs: number, waitReason?: string): Promise<void>;
     disable(reason: string): Promise<void>;
+    /** Retry a network-only failure, then fall back to a long pause. */
+    transientFailure(reason: string, message: string): Promise<boolean>;
     /** Current home-market credits, or null when they cannot be read. */
     readCredits(marketId: string): Promise<number | null>;
 }
@@ -275,6 +276,7 @@ export async function launchExpedition(ctx: ExpeditionLaunchContext): Promise<vo
     if (!configured.ok) {
         state.last = { at: deps.clock.now(), decisions, launched: false, error: configured.error.message, paid, selectedMerc: selected.mercenary.name, marketKey: profileKey };
         deps.logger.warn('auto-expedition', 'Expedition configure failed', { mercenary: selected.mercenary.name, message: configured.error.message });
+        if (await ctx.transientFailure('network failure while configuring the expedition', configured.error.message)) return;
         await ctx.disable('expedition configure failed');
         return;
     }
@@ -333,7 +335,7 @@ export async function launchExpedition(ctx: ExpeditionLaunchContext): Promise<vo
             await ctx.scheduleRetry(AUTO_EXPEDITION_ACTIVE_RETRY_MS, AUTO_EXPEDITION_ACTIVE_WAIT_REASON);
         } else if (/maintenance|unreachable|no route|ROUTE_FAILED/i.test(launched.error.message)) {
             await ctx.scheduleMaintenanceRetry(AUTO_EXPEDITION_RETRY_ALARM);
-        } else {
+        } else if (!(await ctx.transientFailure('network failure while launching the expedition', launched.error.message))) {
             await ctx.disable('expedition launch failed');
         }
         return;

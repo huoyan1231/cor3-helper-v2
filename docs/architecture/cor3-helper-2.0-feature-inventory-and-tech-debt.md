@@ -5,15 +5,15 @@
 - **Method:** static source review of popup, content scripts, MAIN-world hooks, background scheduler, bridge contracts, tests, build/release config, and architecture docs
 - **Status legend for v1 → v2:** `Implemented` = equivalent user capability exists; `Partial` = core exists but visible scope/behavior differs; `Missing` = no counterpart found; `Unknown` = cannot confirm without runtime QA
 - **Caveat:** this is not a runtime parity sign-off. The 2.0 release line is complete; the displayed version is now the plain `<version>` (no `-salta` suffix, no local build counter), while release tags and artifact names still use `<version>-salta`. Historical sections retain their original development labels.
-- **Last verified:** 2026-11-30 against `2.5.15` after merging upstream/v2 through v2.0.14 (Part 96 records the unified maintenance panel; Parts 97-98 record the 3-hour credit wait and the auto-expedition unblock fixes; Part 99 records the Overview-driven credit recheck; Part 100 records the socket-ready drone-build recheck; Part 101 records the expired-expedition launch guard; Part 106 records the Auto Expedition retry liveness fix; Part 107 excludes non-game cor3 hosts from tab discovery; Parts 102-105 append the merged upstream v2.0.13/v2.0.14 fixes — terminal rewards, slot wait, opened-row dedupe, Data Upload preflight and drone/expedition history — renumbered from the original upstream Parts 88-91 to avoid colliding with fork history) (Part 95 records the second fork merge) (Part 47 records the v2.3.x drone-tab work; Part 49 records the v2.4.0 inventory bulk-sell addition; Part 50 records the tracker tab-switch fix; Part 51 records the per-item quantity modal; Part 52 records the mission-surplus sale; Part 53 records the full-test bug-fix pass; Part 54 records the versionCode-based update detection restore; Parts 55-62 record the fork's maintenance, config, cache-loading and UI fixes; Parts 74-77 cover the ordered force-maintenance catalog, run-state liveness, event-driven speedup and the retired veterans dropdown option; Parts 78-79 record the merged upstream v2.0.9/v2.0.10 loadout, preflight and requirement-mode work, renumbered to avoid the original Part 71/72 collision with fork history; Parts 80-94 append the merged upstream v2.0.10-v2.0.13 history (valuable maintenance, draggable panels, expedition easter egg, toolbar window menu, Founders Portal link, unreachable job target, retained debug logs, stuck minigame recovery and credit alignment), renumbered from the original upstream Parts 73-87 to avoid colliding with fork history; older Parts keep their original version labels)
-- **Current verification:** `npm run typecheck`, `npm run lint`, `npm test` (157 files / 1297 tests) and `npm run build` all pass.
+- **Last verified:** 2026-12-01 against `2.5.15` after merging upstream/v2 through v2.0.15 (Parts 108-113 append the merged upstream loadout maximize, Terminal Hack recovery, 24-hour timestamps, release-notes UI, drone pending-decision and Auto Expedition pause work, renumbered from upstream Parts 92-97 to avoid colliding with fork history; fork `update.json`/`versionCode` update detection, credit-floor wait and active-slot retry semantics remain authoritative; Parts 106-107 retain the fork retry-liveness and game-tab discovery fixes) (Part 96 records the unified maintenance panel; Parts 97-98 record the 3-hour credit wait and the auto-expedition unblock fixes; Part 99 records the Overview-driven credit recheck; Part 100 records the socket-ready drone-build recheck; Part 101 records the expired-expedition launch guard; Parts 102-105 append the merged upstream v2.0.13/v2.0.14 fixes — terminal rewards, slot wait, opened-row dedupe, Data Upload preflight and drone/expedition history — renumbered from the original upstream Parts 88-91 to avoid colliding with fork history) (Part 95 records the second fork merge) (Part 47 records the v2.3.x drone-tab work; Part 49 records the v2.4.0 inventory bulk-sell addition; Part 50 records the tracker tab-switch fix; Part 51 records the per-item quantity modal; Part 52 records the mission-surplus sale; Part 53 records the full-test bug-fix pass; Part 54 records the versionCode-based update detection restore; Parts 55-62 record the fork's maintenance, config, cache-loading and UI fixes; Parts 74-77 cover the ordered force-maintenance catalog, run-state liveness, event-driven speedup and the retired veterans dropdown option; Parts 78-79 record the merged upstream v2.0.9/v2.0.10 loadout, preflight and requirement-mode work, renumbered to avoid the original Part 71/72 collision with fork history; Parts 80-94 append the merged upstream v2.0.10-v2.0.13 history (valuable maintenance, draggable panels, expedition easter egg, toolbar window menu, Founders Portal link, unreachable job target, retained debug logs, stuck minigame recovery and credit alignment), renumbered from the original upstream Parts 73-87 to avoid colliding with fork history; older Parts keep their original version labels)
+- **Current verification:** `npm run typecheck`, `npm run lint`, `npm test` (161 files / 1330 tests) and `npm run build` all pass.
 
 ## Current completion snapshot (`2.5.15`)
 
 | Metric | Value |
 |---|---|
-| TypeScript/TSX source files | 483 (including 132 test files) |
-| Files under `src/` | 492 (vendored JavaScript is limited to `src/libs/`) |
+| TypeScript/TSX source files | 546 (including 161 test files) |
+| Files under `src/` | 555 (vendored JavaScript is limited to `src/libs/`) |
 | v1 parity rows with a status | 147 |
 | Implemented / improved | 89 |
 | Partial | 37 |
@@ -609,8 +609,8 @@ Residual risk: these changes have unit coverage but still need a live-game smoke
 
 - `npm run typecheck` — pass
 - `npm run lint` — pass
-- `npm test` — 131 files / 1103 tests pass
-- `npm run build` — pass, `2.0.14-salta.339`
+- `npm test` — 135 files / 1138 tests pass
+- `npm run build` — pass, `2.0.15-salta.345`
 
 ---
 
@@ -1787,3 +1787,57 @@ Root causes and fixes recorded from real user logs (`B.log`, `C.log`, `A.log`) a
 - `ChromeTabsMessagePort.findCor3Tab()` queried `*://*.cor3.gg/*` and matched active tabs with `/cor3\.gg/`, so `community.cor3.gg` (the Founders Portal forum, which has no content script) could be selected and reloaded by Auto Page Refresh / page recovery instead of the game tab.
 - Discovery now queries only `https://cor3.gg/*` and `https://os.cor3.gg/*`, the two hosts that receive the content script, and validates each tab with `new URL(tab.url).hostname`. The preferred tab (set by game readiness) must still be on a game host, so a stale preferred tab that navigated to the forum is ignored.
 - Verification: typecheck, oxlint, Vitest (157 files / 1297 tests) and production build pass.
+
+---
+
+# Part 108 — Loadout max power by default and auto-job maximize (upstream 2.0.14-salta.340)
+
+- **Manual Loadout page:** a zero power requirement now means "max power" (v1 parity); a positive value still meets the requirement and keeps sufficient hardware. The weakest button keeps its min-power semantics.
+- **Auto HACK / DECRYPT:** both automatic loadouts pass `maximize: true`, so consecutive jobs reuse the strongest plan. HACK still uses the known defence rate for `feasible`.
+- **Separate ranking flag:** `maximize` is independent of `requirement`; `requirement` decides feasibility, `maximize` ranks highest power first.
+- **Cache and UI:** plan/capability cache keys include `maximize`; the Loadout page shows `Power N (max)` for a zero requirement.
+- **Scope:** SEARCH stays "keep current when sufficient"; no static combination table or offline tool was added.
+
+---
+
+# Part 109 — Terminal Hack recovery, expedition decision UX and server-target tags (upstream 2.0.14-salta.341)
+
+- **Terminal Hack log parsing:** `config-hack.ts` reads older one-line and newer `> guess` + `Mismatched` prompt forms, split lines, slash separators and the echoed input line, using innermost log entries so an attempt is not counted twice. It waits for an attempt newer than the submitted one.
+- **Attempt-aware solving:** the solver picks moves that win the most remaining targets within the game's attempt limit, spaces repeated arrow presses like v1 and verifies the full combo before Enter.
+- **Background tabs:** response waiting uses a `MutationObserver` plus timer fallback; a foreground tab remains the reliable setup.
+- **Drone decisions:** `drone.view` carries the pending `DroneMissionEvent`; `drone.resolve` exposes the option response. The drone tab gained a Pending decision panel, and mercenary/drone options mark the auto-selected option.
+- **Drone event fetch:** the upstream `get.event` request was later removed in Part 110; pending events remain push-only and are mapped from `get.options` when present.
+- **Auto-disable notice:** Auto Expedition records `{ at, reason }` when it turns itself off and exposes a dismissible banner. Fork run-state liveness and wait semantics remain authoritative.
+- **Server target missing:** explicit `job/file/log/IP not found` Complete results are business rejections with the amber `服务端目标缺失` tag, not completion-unknown barriers.
+
+---
+
+# Part 110 — 24-hour timestamps and the drone unknown-action fix (upstream 2.0.14-salta.342)
+
+- **24-hour timestamps:** log and UI date/time formatting goes through `kernel/time-format.ts` (`formatClock`, `formatTime`, `formatDateTime`) instead of locale-dependent `toLocaleTimeString()` / `toLocaleString()`.
+- **Drone `unknown-action`:** the upstream `drone-missions:get.event` request was not a valid game action and was removed; pending events remain push-only and are also mapped from `get.options`.
+- **Diagnostics:** the socket hub records game `error` frames with pending request names (`ws: Game error frame`).
+
+---
+
+# Part 111 — Release notes display contract (upstream 2.0.14-salta.343)
+
+- **UI/contract:** optional `releaseNotes` is propagated through update results/cache and the Updates section can show a native `<dialog>` with raw notes when present.
+- **Fork boundary:** `UpdateChecker` still reads the fork `update.json` and decides updates only from integer `versionCode`; the upstream GitHub Releases fetch and semantic-version comparison were **not adopted**. `releaseNotes` therefore remains an optional display field with no fork-side producer.
+
+---
+
+# Part 112 — Upstream release 2.0.15-salta summary
+
+- Upstream `2.0.15-salta` bundled loadout maximize, Terminal Hack recovery, decision UX, server-target tags, 24-hour timestamps, release-notes UI and the Auto Expedition pause work.
+- The fork merge keeps the fork version line (`2.5.x`, `huoyan1231`, `versionCode`) and does not adopt upstream `build` / `bump:build` identity.
+
+---
+
+# Part 113 — Auto Expedition pause, backoff and adaptive refresh (upstream 2.0.15-salta.345)
+
+- **Pause instead of disable:** temporary lack of mercenaries keeps Auto Expedition enabled. The cycle stores a `pauseNotice` with reason, next retry and attempt count; the UI shows a compact banner with an X close icon. Closing the banner hides only the hint.
+- **Backoff:** resting mercenaries retry at `restUntil + 5s`; price-cap / estimated-cost / no-candidate pauses use 5, 10 and 20 minutes. Network-only configure/launch failures get 30s/60s/2min quick retries before the long pause. Business/config errors still disable.
+- **Fork waits preserved:** insufficient credit keeps the fork 3-hour `waitReason: 'credits'` and Overview-driven immediate recheck; an active slot keeps the fork 60-second `waitReason: 'active'` retry. Timeout and lease contention keep the Part 106 retry re-arm behavior.
+- **Scheduled-action gate:** a future `nextActionAt` in `waiting`/`running` re-arms the retry alarm instead of rescanning; manual runs and Overview credit rechecks bypass the gate.
+- **Adaptive UI polling:** `expeditionRefreshDelayMs()` uses 15s while active/preparing/running and 60s when idle/paused/disabled, moving sooner as a pause retry approaches.
