@@ -171,16 +171,15 @@ export class AutoDroneCoordinator {
                 },
             });
             if (result.ok && result.value.status === 'completed') void this.deps.runAutoMail();
-            if (result.ok && result.value.status === 'insufficient-credits') {
-                if (/repair/i.test(result.value.message)) {
-                    await this.deps.settings.update({ droneRepairEnabled: false });
-                    this.deps.logger.warn('auto-drone', 'Auto repair disabled after repair payment failure', { reason: result.value.message });
-                } else {
-                    await this.deps.settings.update({ autoDroneEnabled: false });
-                    await this.deps.scheduler.clear(AUTO_DRONE_ALARM);
-                    await this.deps.scheduler.clear(AUTO_DRONE_RETRY_ALARM);
-                    this.deps.logger.warn('auto-drone', 'Auto Drone disabled after payment failure', { reason: result.value.message });
-                }
+            if (result.ok && result.value.status === 'insufficient-credits' && /repair/i.test(result.value.message)) {
+                // A temporary lack of repair credits must not silently switch
+                // auto repair off; the regular cadence retries after top-up.
+                this.deps.logger.info('auto-drone', 'Repair payment failed; auto repair remains enabled', { reason: result.value.message });
+            } else if (result.ok && result.value.status === 'insufficient-credits') {
+                await this.deps.settings.update({ autoDroneEnabled: false });
+                await this.deps.scheduler.clear(AUTO_DRONE_ALARM);
+                await this.deps.scheduler.clear(AUTO_DRONE_RETRY_ALARM);
+                this.deps.logger.warn('auto-drone', 'Auto Drone disabled after payment failure', { reason: result.value.message });
             }
             if (result.ok && result.value.status === 'blocked' && /destroyed/i.test(result.value.message)) {
                 await this.deps.settings.update({ autoDroneEnabled: false });

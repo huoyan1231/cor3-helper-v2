@@ -140,6 +140,10 @@ Upstream `v2` merge (2026-12-03, through v2.0.16):
 - Auto Expedition adopts `releaseLeakedLease()` and `onDecisionsSeen()` with per-decision dedupe and manual-response-window handling. Fork waits stay authoritative: `waitReason: 'credits'` with the 3-hour fallback and Overview recheck, `waitReason: 'active'` with the 60-second retry (including active overview and pending-payout paths), timeout retry, and a 30-second lease retry capped by `leaseExpiresAt`. Do not reintroduce the upstream 60-second lease policy.
 - Upstream ICE Wall two-minute solving, server-access minigame waits/no navigation, Auto Finish minigame wait and 20-minute `lockExpiresAt` are adopted on top of the fork's `autoIceWallEnabled` and global minigame lock. Feature-inventory Parts 114-116 record the upstream v2.0.16 work renumbered from upstream Parts 98-100.
 
+Auto repair payment failures:
+
+- `AutoDroneCoordinator` no longer sets `droneRepairEnabled: false` when a repair payment fails with `insufficient-credits`. The failure stays visible in `last.status` / `last.message`, is logged as `Repair payment failed; auto repair remains enabled`, and is retried on the normal Auto Drone cadence after credits are topped up. Non-repair payment failures still disable Auto Drone, and a destroyed drone still disables it.
+
 Auto Jobs report freshness:
 
 - `AutoFinish.last` is persisted and restored on background startup. It must not override a newer `AutoJobsSnapshot`: `selectShownJobReport()` prefers a live Auto Finish run, then a last report only when its timestamp is at least as new as `snapshotAt`, otherwise it falls back to the current snapshot. Do not copy the persisted `last` report into the manual `jobReport` on load.

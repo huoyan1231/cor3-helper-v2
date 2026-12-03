@@ -26,7 +26,7 @@ function makeCoordinator(runOnce: ReturnType<typeof vi.fn>) {
         featureAvailability: { get: vi.fn(async () => ({ droneExpedition: true })) },
         runAutoMail: vi.fn(async () => undefined),
     } as unknown as AutoDroneDeps;
-    return { coordinator: new AutoDroneCoordinator(deps), scheduler, state };
+    return { coordinator: new AutoDroneCoordinator(deps), settings: deps.settings, scheduler, state };
 }
 
 describe('AutoDroneCoordinator startup status', () => {
@@ -67,5 +67,37 @@ describe('AutoDroneCoordinator startup status', () => {
             status: 'error',
             message: 'Drone action failed',
         });
+    });
+});
+
+describe('AutoDroneCoordinator payment failures', () => {
+    it('keeps auto repair enabled after a repair payment failure', async () => {
+        const { coordinator, settings } = makeCoordinator(vi.fn(async () => ({
+            ok: true as const,
+            value: {
+                status: 'insufficient-credits' as const,
+                message: 'Repair failed: insufficient credits',
+                missionId: null,
+            },
+        })));
+        await coordinator.run();
+        expect(coordinator.lastRun()).toMatchObject({
+            status: 'insufficient-credits',
+            message: 'Repair failed: insufficient credits',
+        });
+        expect(settings.update).not.toHaveBeenCalled();
+    });
+
+    it('still disables Auto Drone after a non-repair payment failure', async () => {
+        const { coordinator, settings } = makeCoordinator(vi.fn(async () => ({
+            ok: true as const,
+            value: {
+                status: 'insufficient-credits' as const,
+                message: 'Mission launch failed: insufficient credits',
+                missionId: null,
+            },
+        })));
+        await coordinator.run();
+        expect(settings.update).toHaveBeenCalledWith({ autoDroneEnabled: false });
     });
 });
