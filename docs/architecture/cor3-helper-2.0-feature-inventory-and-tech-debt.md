@@ -5,15 +5,15 @@
 - **Method:** static source review of popup, content scripts, MAIN-world hooks, background scheduler, bridge contracts, tests, build/release config, and architecture docs
 - **Status legend for v1 → v2:** `Implemented` = equivalent user capability exists; `Partial` = core exists but visible scope/behavior differs; `Missing` = no counterpart found; `Unknown` = cannot confirm without runtime QA
 - **Caveat:** this is not a runtime parity sign-off. The 2.0 release line is complete; the displayed version is now the plain `<version>` (no `-salta` suffix, no local build counter), while release tags and artifact names still use `<version>-salta`. Historical sections retain their original development labels.
-- **Last verified:** 2026-12-01 against `2.5.16` after merging upstream/v2 through v2.0.15 (Parts 108-113 append the merged upstream loadout maximize, Terminal Hack recovery, 24-hour timestamps, release-notes UI, drone pending-decision and Auto Expedition pause work, renumbered from upstream Parts 92-97 to avoid colliding with fork history; fork `update.json`/`versionCode` update detection, credit-floor wait and active-slot retry semantics remain authoritative; Parts 106-107 retain the fork retry-liveness and game-tab discovery fixes) (Part 96 records the unified maintenance panel; Parts 97-98 record the 3-hour credit wait and the auto-expedition unblock fixes; Part 99 records the Overview-driven credit recheck; Part 100 records the socket-ready drone-build recheck; Part 101 records the expired-expedition launch guard; Parts 102-105 append the merged upstream v2.0.13/v2.0.14 fixes — terminal rewards, slot wait, opened-row dedupe, Data Upload preflight and drone/expedition history — renumbered from the original upstream Parts 88-91 to avoid colliding with fork history) (Part 95 records the second fork merge) (Part 47 records the v2.3.x drone-tab work; Part 49 records the v2.4.0 inventory bulk-sell addition; Part 50 records the tracker tab-switch fix; Part 51 records the per-item quantity modal; Part 52 records the mission-surplus sale; Part 53 records the full-test bug-fix pass; Part 54 records the versionCode-based update detection restore; Parts 55-62 record the fork's maintenance, config, cache-loading and UI fixes; Parts 74-77 cover the ordered force-maintenance catalog, run-state liveness, event-driven speedup and the retired veterans dropdown option; Parts 78-79 record the merged upstream v2.0.9/v2.0.10 loadout, preflight and requirement-mode work, renumbered to avoid the original Part 71/72 collision with fork history; Parts 80-94 append the merged upstream v2.0.10-v2.0.13 history (valuable maintenance, draggable panels, expedition easter egg, toolbar window menu, Founders Portal link, unreachable job target, retained debug logs, stuck minigame recovery and credit alignment), renumbered from the original upstream Parts 73-87 to avoid colliding with fork history; older Parts keep their original version labels)
-- **Current verification:** `npm run typecheck`, `npm run lint`, `npm test` (161 files / 1330 tests) and `npm run build` all pass.
+- **Last verified:** 2026-12-03 against `2.5.16` after merging upstream/v2 through v2.0.16 (Parts 114-116 append warehouse expansion auto-renew/tier rules, expedition decision latency and ICE Wall interruption fixes, renumbered from upstream Parts 98-100 to avoid colliding with fork history; the fork keeps its manual purchase fallback, shared `StashExpansionPanel`, credit-floor/active-slot waits and 30-second lease retry while adopting upstream lease release and decision nudges) (Parts 108-113 append the merged upstream loadout maximize, Terminal Hack recovery, 24-hour timestamps, release-notes UI, drone pending-decision and Auto Expedition pause work, renumbered from upstream Parts 92-97 to avoid colliding with fork history; fork `update.json`/`versionCode` update detection, credit-floor wait and active-slot retry semantics remain authoritative; Parts 106-107 retain the fork retry-liveness and game-tab discovery fixes) (Part 96 records the unified maintenance panel; Parts 97-98 record the 3-hour credit wait and the auto-expedition unblock fixes; Part 99 records the Overview-driven credit recheck; Part 100 records the socket-ready drone-build recheck; Part 101 records the expired-expedition launch guard; Parts 102-105 append the merged upstream v2.0.13/v2.0.14 fixes — terminal rewards, slot wait, opened-row dedupe, Data Upload preflight and drone/expedition history — renumbered from the original upstream Parts 88-91 to avoid colliding with fork history) (Part 95 records the second fork merge) (Part 47 records the v2.3.x drone-tab work; Part 49 records the v2.4.0 inventory bulk-sell addition; Part 50 records the tracker tab-switch fix; Part 51 records the per-item quantity modal; Part 52 records the mission-surplus sale; Part 53 records the full-test bug-fix pass; Part 54 records the versionCode-based update detection restore; Parts 55-62 record the fork's maintenance, config, cache-loading and UI fixes; Parts 74-77 cover the ordered force-maintenance catalog, run-state liveness, event-driven speedup and the retired veterans dropdown option; Parts 78-79 record the merged upstream v2.0.9/v2.0.10 loadout, preflight and requirement-mode work, renumbered to avoid the original Part 71/72 collision with fork history; Parts 80-94 append the merged upstream v2.0.10-v2.0.13 history (valuable maintenance, draggable panels, expedition easter egg, toolbar window menu, Founders Portal link, unreachable job target, retained debug logs, stuck minigame recovery and credit alignment), renumbered from the original upstream Parts 73-87 to avoid colliding with fork history; older Parts keep their original version labels)
+- **Current verification:** `npm run typecheck`, `npm run lint`, `npm test` (163 files / 1351 tests) and `npm run build` all pass.
 
 ## Current completion snapshot (`2.5.16`)
 
 | Metric | Value |
 |---|---|
-| TypeScript/TSX source files | 546 (including 161 test files) |
-| Files under `src/` | 555 (vendored JavaScript is limited to `src/libs/`) |
+| TypeScript/TSX source files | 553 (including 163 test files) |
+| Files under `src/` | 562 (vendored JavaScript is limited to `src/libs/`) |
 | v1 parity rows with a status | 147 |
 | Implemented / improved | 89 |
 | Partial | 37 |
@@ -150,7 +150,7 @@ Reading the numbers:
 | Item INFO popup | `.inv-info-btn` | **Missing** | No item-detail modal |
 | Smart/Compact warehouse sort | `#invSort*`, `src/content/stash-sort.js` | **Implemented** | `application/inventory/sorter.ts`; two-click confirmation, progress and final summary |
 | Sorting-table handling | `stashSorting`, `stashSortProgress` | **Implemented** | Warn/disable + auto-mail pause |
-| Stash expansion timer/grace/extend | `#specialistTimerInfo`, `purchaseSpecialist` | **Implemented** | Inventory expansion panel shows active remaining time, expiry/grace and purchase/extend offers |
+| Stash expansion timer/grace/extend | `#specialistTimerInfo`, `purchaseSpecialist` | **Implemented** | Inventory/Overview expansion panels show remaining time, grace window, tier-gated purchase, manual renew and auto-renew |
 | Mailbox auto-collect control | No v1 popup control | **Implemented (v2-only UI)** | `InventoryPage.tsx` switch |
 | Last updated | `#inventoryLastUpdated` | **Missing** | No timestamp |
 
@@ -200,8 +200,8 @@ Reading the numbers:
 
 | Feature | v1 entry points | v2 status | v2 evidence / notes |
 |---|---|---|---|
-| Specialist / stash expansion timer (expiry/grace/loss/extend) | `#specialistTimerInfo`, `inventory.js` | **Implemented** | Inventory expansion panel shows active rental remaining time, expiry/grace and extend offers |
-| Purchase/extend specialist | `#stashExtendBtn` | **Implemented** | Inventory expansion panel shows active remaining time and purchase/extend offers |
+| Specialist / stash expansion timer (expiry/grace/loss/extend) | `#specialistTimerInfo`, `inventory.js` | **Implemented** | Inventory/Overview expansion panels show remaining time, grace window, tier-gated purchase, manual renew and auto-renew |
+| Purchase/extend specialist | `#stashExtendBtn` | **Implemented** | Inventory expansion panel shows active remaining time, tier-gated purchase and grace-only renew |
 | Pinned timers panel | `#pinnedTimersSection` | **Missing** | No pin state/component |
 | Auto-refresh next to pinned timer | `.pinned-auto-refresh` | **Partial** | Global scheduler; no per-market toggle |
 | Move in-game notifications left | `#moveNotificationsToggle` | **Implemented** | `moveNotificationsLeft` setting applied by `src/contexts/content/qol.ts` |
@@ -610,7 +610,7 @@ Residual risk: these changes have unit coverage but still need a live-game smoke
 - `npm run typecheck` — pass
 - `npm run lint` — pass
 - `npm test` — 135 files / 1138 tests pass
-- `npm run build` — pass, `2.0.15-salta.345`
+- `npm run build` — pass, `2.0.16-salta.346`
 
 ---
 
@@ -1841,3 +1841,31 @@ Root causes and fixes recorded from real user logs (`B.log`, `C.log`, `A.log`) a
 - **Fork waits preserved:** insufficient credit keeps the fork 3-hour `waitReason: 'credits'` and Overview-driven immediate recheck; an active slot keeps the fork 60-second `waitReason: 'active'` retry. Timeout and lease contention keep the Part 106 retry re-arm behavior.
 - **Scheduled-action gate:** a future `nextActionAt` in `waiting`/`running` re-arms the retry alarm instead of rescanning; manual runs and Overview credit rechecks bypass the gate.
 - **Adaptive UI polling:** `expeditionRefreshDelayMs()` uses 15s while active/preparing/running and 60s when idle/paused/disabled, moving sooner as a pause retry approaches.
+
+---
+
+# Part 114 — Warehouse expansion auto-renew and tier rules (upstream 2.0.16-salta)
+
+- **Renewal phases:** `domains/specialists/renewal.ts` derives `active`, `grace` and `expired`; only `grace` is renewable, expired expansions are treated as gone for tier rules.
+- **Tier rules:** while an active/grace expansion exists, lower/current levels are disabled for purchase and the current level is renewed from its own card; higher levels remain buyable. After expiry all levels return to buyable.
+- **Manual renew:** the active card shows `续费` only in grace. Manual and automatic renewals use credits-only pricing with a same-level offer fallback, and keep the two-click confirmation.
+- **Auto-renew coordinator:** `StashRenewCoordinator` uses a one-shot alarm at `expiresAt + 30s`, retries every minute up to three times, then backs off 5/10/20 minutes. Successful renewal reschedules against the new expiry; with no active expansion it watches every 60 minutes.
+- **Failure behavior:** failures never turn the switch off; the coordinator stores a dismissible notice with reason and next retry. Disabling auto-renew clears notice and alarm.
+- **UI:** the shared `StashExpansionPanel` replaces the fork's inline Inventory expansion list and Overview timer to avoid duplicate panels; it shows level, capacity, time, grace, status, auto-renew switch, next check and manual renew.
+- **Settings:** `autoStashRenewEnabled` defaults to false and participates in Helper Mode snapshots, imports and `hasEnabledAutomation`.
+
+---
+
+# Part 115 — Expedition decision latency and ICE Wall interruption (upstream 2.0.16-salta)
+
+- **Expedition lease recovery:** `releaseLeakedLease()` clears a lease left by a previous service worker on startup/re-enable. A still-busy lease keeps the fork 30-second re-arm (`leaseExpiresAt` is used to avoid retrying after expiry); no duplicate 60-second lease policy was introduced.
+- **Decision trigger:** `AutoExpeditionCoordinator.onDecisionsSeen()` forces one immediate cycle for a pending decision, deduplicated per decision and honouring the stored manual-response window. Both UI polls and socket payloads carrying decisions call it; the fork's existing `V2_EXPEDITION_DECISIONS` push path remains the single trigger source.
+- **ICE Wall timing:** the main-world solver gives ICE Wall two minutes (three rounds) while keeping 60 seconds for config-hack and simple-decrypt. Server access detects the minigame kind, waits for the window to close and stops the route instead of navigating away.
+- **No abandoned rooms:** Auto Finish waits for an unsolved minigame window before returning; if it stays open, the job gets a 20-minute `lockExpiresAt`, the queue stops and the deferred retry pass is skipped. `waitForAdvance` trusts the round counter instead of a `TargetPreview` re-render.
+
+---
+
+# Part 116 — Upstream release 2.0.16-salta summary
+
+- Upstream `2.0.16-salta` bundled warehouse expansion auto-renew/tier rules and the expedition decision latency / ICE Wall interruption fixes.
+- The fork merge keeps the fork version line (`2.5.x`, `huoyan1231`, `versionCode`) and does not adopt upstream `build` / `bump:build` identity.

@@ -30,6 +30,7 @@ import { JobQueueCoordinator } from '../automation/job-queue.js';
 import { AutoMailCoordinator } from '../automation/auto-mail.js';
 import { AutoDroneCoordinator } from '../automation/auto-drone.js';
 import { AutoExpeditionCoordinator } from '../automation/auto-expedition.js';
+import { StashRenewCoordinator } from '../automation/stash-renew.js';
 import { DailyOpsCacheService } from '../automation/daily-cache.js';
 import { AutoDailyCoordinator } from '../automation/auto-daily.js';
 import { ReadinessRegistry } from '../automation/readiness.js';
@@ -54,6 +55,7 @@ export interface AutomationRuntime {
     readonly mail: AutoMailCoordinator;
     readonly drone: AutoDroneCoordinator;
     readonly expedition: AutoExpeditionCoordinator;
+    readonly stashRenew: StashRenewCoordinator;
     readonly dailyCache: DailyOpsCacheService;
     readonly daily: AutoDailyCoordinator;
     readonly readiness: ReadinessRegistry;
@@ -217,6 +219,15 @@ export function createAutomationRuntime(core: CoreRuntime, game: GameRuntime): A
         adapter: game.dailyOpsAdapter,
         cache: dailyCache,
         networkOps,
+    });
+
+    const stashRenew = new StashRenewCoordinator({
+        settings,
+        scheduler,
+        logger,
+        clock,
+        state: stores.automationState,
+        specialists: game.specialistAdapter,
     });
 
     const jobExecution = new JobExecutionService(
@@ -449,6 +460,7 @@ export function createAutomationRuntime(core: CoreRuntime, game: GameRuntime): A
         mail,
         drone,
         expedition,
+        stashRenew,
         dailyCache,
         daily,
         readiness,

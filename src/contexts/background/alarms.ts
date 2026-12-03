@@ -13,6 +13,7 @@ import {
     AUTO_MAIL_RETRY_ALARM,
     AUTO_PAGE_REFRESH_ALARM,
     AUTO_REFRESH_ALARM,
+    AUTO_STASH_RENEW_ALARM,
     WORKSPACE_WARM_ALARM,
 } from './automation/alarm-ids.js';
 
@@ -134,6 +135,18 @@ export function alarmRoutes(automation: AutomationRuntime, logger: AutomationLog
                     await automation.expedition.run();
                 } catch (error) {
                     logger.error('auto-expedition', 'Scheduled Auto Expedition failed', { message: errorText(error) });
+                }
+            },
+        },
+        {
+            id: 'auto-stash-renew',
+            alarm: AUTO_STASH_RENEW_ALARM,
+            scope: 'stash-renew',
+            run: async () => {
+                try {
+                    await automation.stashRenew.run();
+                } catch (error) {
+                    logger.error('stash-renew', 'Scheduled warehouse expansion renewal failed', { message: errorText(error) });
                 }
             },
         },

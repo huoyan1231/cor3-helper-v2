@@ -48,7 +48,7 @@ registerDroneBuildHandlers(core.server, { core });
 registerDailyHandlers(core.server, { core, automation });
 registerMailHandlers(core.server, { core, game, automation });
 registerInventoryHandlers(core.server, { core, game, automation });
-registerSpecialistHandlers(core.server, { core, game });
+registerSpecialistHandlers(core.server, { core, game, automation });
 registerValuableHandlers(core.server, { core, automation });
 
 registerAlarmRouter(automation, core.logger);

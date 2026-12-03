@@ -14,6 +14,7 @@ import type { JobMarketDefinition } from '../../domains/jobs/markets.js';
 import type { MarketReputation, MarketView } from '../../domains/markets/model.js';
 import type { DailyOpsState } from '../../domains/daily-ops/model.js';
 import type { SpecialistPurchase, SpecialistState } from '../../domains/specialists/model.js';
+import type { StashRenewStatus } from '../specialists/renewal-status.js';
 import type { ExpeditionOverview } from '../../domains/expeditions/model.js';
 import type { ExpeditionDecisionOption } from '../../domains/expeditions/model.js';
 import type { ExpeditionMysteryEgg } from '../../contracts/expedition.js';
@@ -661,6 +662,10 @@ export interface PopupPortal {
     inventoryView(): Promise<BridgeResult<InventoryView>>;
     specialistView(): Promise<BridgeResult<SpecialistState>>;
     purchaseSpecialist(purchase: SpecialistPurchase): Promise<BridgeResult<void>>;
+    stashRenewStatus(): Promise<BridgeResult<StashRenewStatus>>;
+    enableStashRenew(): Promise<BridgeResult<unknown>>;
+    disableStashRenew(): Promise<BridgeResult<unknown>>;
+    dismissStashRenewNotice(): Promise<BridgeResult<void>>;
     sortInventory(mode: 'smart' | 'compact'): Promise<BridgeResult<InventorySortResult>>;
     sellInventoryFilter(tiers: readonly string[], tag: 'any' | 'none' | 'craft', options?: InventoryFilterOptions): Promise<BridgeResult<InventoryFilterResult>>;
     previewInventoryFilter(tiers: readonly string[], tag: 'any' | 'none' | 'craft', options?: InventoryFilterOptions): Promise<BridgeResult<InventoryPreviewResult>>;

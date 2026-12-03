@@ -133,6 +133,13 @@ Upstream `v2` merge (2026-12-01, through v2.0.15):
 - Update detection still reads the fork `update.json` and decides only from integer `versionCode` (remote strictly greater than local). The upstream GitHub Releases fetch and semantic-version decision were not adopted. `releaseNotes` is an optional display-only contract/UI field with no fork-side producer.
 - Upstream loadout maximize, Terminal Hack log parsing, 24-hour timestamp formatting, drone pending decisions, server-target rejection tags and adaptive expedition polling are retained. Feature-inventory Parts 108-113 record the upstream v2.0.15 work renumbered from upstream Parts 92-97.
 
+Upstream `v2` merge (2026-12-03, through v2.0.16):
+
+- Fork identity remains authoritative: `version: 2.5.16`, `releaseLabel: huoyan1231`, `cor3Fork.versionCode` and `bump.mjs`; upstream's `build` / `bump:build` identity is not adopted. This merge commit increments `versionCode` by one.
+- Warehouse expansion adopts upstream tier rules and `StashRenewCoordinator` (`autoStashRenewEnabled`, one-shot renewal alarm, grace-window retry/backoff, dismissible notices). The shared `StashExpansionPanel` replaces the fork's inline Inventory expansion list and Overview stash timer so there is only one panel; `specialists.view` / `specialists.purchase`, Helper Mode and manual purchase fallback remain available.
+- Auto Expedition adopts `releaseLeakedLease()` and `onDecisionsSeen()` with per-decision dedupe and manual-response-window handling. Fork waits stay authoritative: `waitReason: 'credits'` with the 3-hour fallback and Overview recheck, `waitReason: 'active'` with the 60-second retry (including active overview and pending-payout paths), timeout retry, and a 30-second lease retry capped by `leaseExpiresAt`. Do not reintroduce the upstream 60-second lease policy.
+- Upstream ICE Wall two-minute solving, server-access minigame waits/no navigation, Auto Finish minigame wait and 20-minute `lockExpiresAt` are adopted on top of the fork's `autoIceWallEnabled` and global minigame lock. Feature-inventory Parts 114-116 record the upstream v2.0.16 work renumbered from upstream Parts 98-100.
+
 Auto Jobs report freshness:
 
 - `AutoFinish.last` is persisted and restored on background startup. It must not override a newer `AutoJobsSnapshot`: `selectShownJobReport()` prefers a live Auto Finish run, then a last report only when its timestamp is at least as new as `snapshotAt`, otherwise it falls back to the current snapshot. Do not copy the persisted `last` report into the manual `jobReport` on load.

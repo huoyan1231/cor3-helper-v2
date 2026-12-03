@@ -20,6 +20,7 @@ export const AUTO_DAILY_HACK_ALARM = 'v2-auto-daily-hack';
 export const AUTO_PAGE_REFRESH_ALARM = 'v2-auto-page-refresh';
 /** UI warm cache; deliberately not an automation alarm, so Helper Mode keeps it. */
 export const WORKSPACE_WARM_ALARM = 'v2-workspace-warm';
+export const AUTO_STASH_RENEW_ALARM = 'v2-auto-stash-renew';
 
 export const AUTOMATION_ALARM_IDS = {
     autoJobsInfo: AUTO_JOBS_INFO_ALARM,
@@ -34,6 +35,7 @@ export const AUTOMATION_ALARM_IDS = {
     autoMailRetry: AUTO_MAIL_RETRY_ALARM,
     autoDailyHack: AUTO_DAILY_HACK_ALARM,
     autoPageRefresh: AUTO_PAGE_REFRESH_ALARM,
+    autoStashRenew: AUTO_STASH_RENEW_ALARM,
 } as const;
 
 export type AutomationAlarmId = typeof AUTOMATION_ALARM_IDS[keyof typeof AUTOMATION_ALARM_IDS];

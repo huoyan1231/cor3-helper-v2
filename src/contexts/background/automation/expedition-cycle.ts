@@ -25,6 +25,7 @@ import { readWithRetry } from './delay.js';
 import { launchExpedition } from './expedition-launch.js';
 import {
     AUTO_EXPEDITION_ACTIVE_RETRY_MS,
+    AUTO_EXPEDITION_ACTIVE_WAIT_REASON,
     AUTO_EXPEDITION_CONNECTION_RETRY_MS,
     AUTO_EXPEDITION_CREDIT_RETRY_MS,
     AUTO_EXPEDITION_CREDIT_WAIT_REASON,
@@ -55,11 +56,21 @@ export class ExpeditionCycle {
         const lease = await this.deps.state.acquireLease('auto-expedition', owner, 10 * 60_000);
         if (!lease) {
             this.state.running = false;
-            this.deps.logger.info('auto-expedition', 'Auto Expedition skipped: lease held by another worker');
+            const now = this.deps.clock.now();
+            const stored = await this.deps.state.get('auto-expedition');
+            const leaseUntil = stored.leaseExpiresAt !== null && stored.leaseExpiresAt > now
+                ? stored.leaseExpiresAt + 1_000
+                : null;
+            const retryAt = leaseUntil === null
+                ? now + AUTO_EXPEDITION_LEASE_RETRY_MS
+                : Math.min(leaseUntil, now + AUTO_EXPEDITION_LEASE_RETRY_MS);
             // A bootstrap or retry tick that loses the lease race must not be
-            // dropped: the other worker may have just died, and the next
-            // periodic alarm can be 30 minutes away. Re-arm a short retry.
-            this.deps.scheduler.create(AUTO_EXPEDITION_RETRY_ALARM, { when: this.deps.clock.now() + AUTO_EXPEDITION_LEASE_RETRY_MS });
+            // dropped; retry shortly, but not after the existing lease expired.
+            this.deps.scheduler.create(AUTO_EXPEDITION_RETRY_ALARM, { when: retryAt });
+            this.deps.logger.info('auto-expedition', 'Auto Expedition skipped: lease held by another worker; retrying shortly', {
+                retryAt,
+                leaseUntil: stored.leaseExpiresAt,
+            });
             return;
         }
         try {
@@ -304,7 +315,7 @@ export class ExpeditionCycle {
                         phase: 'waiting',
                         nextActionAt: this.deps.clock.now() + AUTO_EXPEDITION_ACTIVE_RETRY_MS,
                         lastError: this.state.last.error,
-                        payload: { last: this.state.last },
+                        payload: { last: this.state.last, waitReason: AUTO_EXPEDITION_ACTIVE_WAIT_REASON },
                     });
                     this.deps.scheduler.create(AUTO_EXPEDITION_RETRY_ALARM, { when: this.deps.clock.now() + AUTO_EXPEDITION_ACTIVE_RETRY_MS });
                     return;
@@ -364,6 +375,7 @@ export class ExpeditionCycle {
                     payload: {
                         activeIds: [...new Set([...active.map((entry) => entry.id), ...decisionActiveIds])],
                         last: this.state.last,
+                        waitReason: AUTO_EXPEDITION_ACTIVE_WAIT_REASON,
                         ...(this.state.lastDecision ? { decision: this.state.lastDecision } : {}),
                     },
                 });

@@ -8,6 +8,7 @@ import { ok } from '../../../kernel/result.js';
 import { AUTO_EXPEDITION_RETRY_ALARM } from './alarm-ids.js';
 import { AutoExpeditionCoordinator } from './auto-expedition.js';
 import { expeditionConnectionError } from './expedition-cycle.js';
+import type { AutoExpeditionDeps } from './expedition-types.js';
 import { AUTO_EXPEDITION_CREDIT_WAIT_REASON, AUTO_EXPEDITION_LEASE_RETRY_MS } from './expedition-types.js';
 
 const homeMarketId = jobMarketByKey('home')!.marketId;
@@ -170,5 +171,92 @@ describe('AutoExpeditionCoordinator credit-refresh recheck', () => {
         await coordinator.recheckCredits(homeMarketId, 10_000);
         expect(clear).not.toHaveBeenCalled();
         expect(overview).not.toHaveBeenCalled();
+    });
+});
+
+const DECISION_NOW = 1_000_000;
+
+function decisionSettings(enabled = true) {
+    return {
+        ...settingsV1Schema.parse({}),
+        helperMode: false,
+        autoExpeditionEnabled: enabled,
+    };
+}
+
+function makeDecisionCoordinator(enabled = true) {
+    const state = new AutomationStateStore(new MemoryStorageArea(), () => DECISION_NOW);
+    const alarms: Array<{ alarm: string; when?: number }> = [];
+    const deps = {
+        settings: {
+            get: async () => decisionSettings(enabled),
+            update: async (patch: object) => ({ ...decisionSettings(enabled), ...patch }),
+        },
+        scheduler: {
+            create: (alarm: string, timing: { when?: number }) => {
+                alarms.push({ alarm, ...(timing.when !== undefined ? { when: timing.when } : {}) });
+            },
+            clear: async () => undefined,
+            get: async () => null,
+        },
+        logger: { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined },
+        clock: { now: () => DECISION_NOW },
+        events: { publish: () => undefined },
+        state,
+    } as unknown as AutoExpeditionDeps;
+    return { coordinator: new AutoExpeditionCoordinator(deps), alarms, state };
+}
+
+describe('AutoExpeditionCoordinator decision nudge', () => {
+    it('runs a forced check when a decision is seen', async () => {
+        const { coordinator, alarms } = makeDecisionCoordinator();
+        const run = vi.spyOn(coordinator, 'run').mockResolvedValue(undefined);
+        await coordinator.onDecisionsSeen([{ id: 'm1', expeditionId: 'e1' }]);
+        expect(run).toHaveBeenCalledWith({ force: true });
+        expect(alarms).toEqual([]);
+    });
+
+    it('does nothing while Auto Expedition is disabled', async () => {
+        const { coordinator, alarms } = makeDecisionCoordinator(false);
+        const run = vi.spyOn(coordinator, 'run').mockResolvedValue(undefined);
+        await coordinator.onDecisionsSeen([{ id: 'm1', expeditionId: 'e1' }]);
+        expect(run).not.toHaveBeenCalled();
+        expect(alarms).toEqual([]);
+    });
+
+    it('deduplicates repeated polls of the same decision', async () => {
+        const { coordinator } = makeDecisionCoordinator();
+        const run = vi.spyOn(coordinator, 'run').mockResolvedValue(undefined);
+        await coordinator.onDecisionsSeen([{ id: 'm1', expeditionId: 'e1' }]);
+        await coordinator.onDecisionsSeen([{ id: 'm1', expeditionId: 'e1' }]);
+        expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('honours the manual-response window already stored for the decision', async () => {
+        const { coordinator, alarms, state } = makeDecisionCoordinator();
+        await state.set('auto-expedition', {
+            payload: {
+                decision: {
+                    id: 'm1',
+                    expeditionId: 'e1',
+                    options: [],
+                    autoRespondAt: DECISION_NOW + 25_000,
+                    chosenOptionId: null,
+                    resolvedAt: null,
+                },
+            },
+        });
+        coordinator.restore(await state.get('auto-expedition'));
+        await coordinator.onDecisionsSeen([{ id: 'm1', expeditionId: 'e1' }]);
+        expect(alarms).toEqual([{ alarm: AUTO_EXPEDITION_RETRY_ALARM, when: DECISION_NOW + 25_000 }]);
+    });
+});
+
+describe('AutoExpeditionCoordinator stale lease', () => {
+    it('releases a lease left by a previous worker', async () => {
+        const { coordinator, state } = makeDecisionCoordinator();
+        await state.acquireLease('auto-expedition', 'old-worker', 10 * 60_000);
+        await coordinator.releaseLeakedLease();
+        expect((await state.get('auto-expedition')).leaseOwner).toBeNull();
     });
 });

@@ -1,7 +1,7 @@
 import type { CoreRuntime } from './composition/core.js';
 import type { AutomationRuntime } from './composition/automation.js';
 import { alarmRoutes } from './alarms.js';
-import { AUTO_DRONE_ALARM, AUTO_EXPEDITION_ALARM, AUTO_JOBS_LEGACY_ALARM, AUTO_MAIL_ALARM, AUTO_REFRESH_ALARM, WORKSPACE_WARM_ALARM } from './automation/alarm-ids.js';
+import { AUTO_DRONE_ALARM, AUTO_EXPEDITION_ALARM, AUTO_JOBS_LEGACY_ALARM, AUTO_MAIL_ALARM, AUTO_REFRESH_ALARM, AUTO_STASH_RENEW_ALARM, WORKSPACE_WARM_ALARM } from './automation/alarm-ids.js';
 import { hasEnabledAutomation } from './automation/enabled.js';
 
 export async function restorePersistedState(core: CoreRuntime, automation: AutomationRuntime): Promise<void> {
@@ -45,6 +45,9 @@ export async function startSchedulers(core: CoreRuntime, automation: AutomationR
     void automation.scheduler.clear(WORKSPACE_WARM_ALARM);
     void automation.workspaceBootstrap.refresh();
     if (helperMode) return;
+    // The previous service worker cannot still be alive; release a lease it
+    // left behind so the first expedition cycle is not skipped for ten minutes.
+    await automation.expedition.releaseLeakedLease();
     void automation.autoJobs.scheduleNextRefresh();
     void automation.autoJobs.ensureInfo('startup');
     if (hasEnabledAutomation(current)) {
@@ -61,6 +64,11 @@ export async function startSchedulers(core: CoreRuntime, automation: AutomationR
         if (!last || Date.now() - last.at > 60_000) {
             void automation.expedition.run();
         }
+    }
+    if (current.autoStashRenewEnabled) {
+        void automation.stashRenew.run();
+    } else {
+        void automation.scheduler.clear(AUTO_STASH_RENEW_ALARM);
     }
     if (current.autoDroneEnabled) {
         const last = automation.drone.lastRun();
