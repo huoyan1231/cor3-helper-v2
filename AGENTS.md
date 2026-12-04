@@ -144,6 +144,13 @@ Auto repair payment failures:
 
 - `AutoDroneCoordinator` no longer sets `droneRepairEnabled: false` when a repair payment fails with `insufficient-credits`. The failure stays visible in `last.status` / `last.message`, is logged as `Repair payment failed; auto repair remains enabled`, and is retried on the normal Auto Drone cadence after credits are topped up. Non-repair payment failures still disable Auto Drone, and a destroyed drone still disables it.
 
+Upstream `v2` merge (2026-12-04, through v2.0.17):
+
+- Fork identity remains authoritative: `version: 2.5.17`, `releaseLabel: huoyan1231`, `cor3Fork.versionCode` and `bump.mjs`; upstream's `build` / `bump:build` identity is not adopted. This merge commit increments `versionCode` by one.
+- Claim flow adopts route-back-to-market before claimable refresh / Complete and the 60-second `retryAt` for a solved-but-unconfirmed minigame. Fork invariants stay authoritative: sidecar CAS barrier, fixed reset identity, market isolation, 15-minute claimable recovery cooldown, `already completed` ACK as success and fail-closed storage health. Do not replace them with a simpler Complete path.
+- Expedition classification adopts `isExpeditionLive()`, the broader terminal-status hints, archive promotion guard, no re-add of archived rows in the cycle and `activeStatuses` diagnostics. Fork invariants stay authoritative: `isExpeditionPastEnd()`, settled-row hiding, ready-but-unopened slot occupancy, terminal payout not blocking, `waitReason: 'credits'/'active'`, and 30-second lease retries. `occupiesExpeditionSlot()` must use `isExpeditionSettled()` so an absent `containerOpenedAt` still occupies the slot.
+- Minigame priority adopts bridge solver preemption of the background `auto` session. Fork invariants stay authoritative: ICE Wall two-minute window, `autoIceWallEnabled`, 20-minute abandon lock and `waitForMinigameClose()`. Feature-inventory Parts 118-119 record the upstream v2.0.17 work renumbered from upstream Parts 101-102.
+
 Auto Jobs report freshness:
 
 - `AutoFinish.last` is persisted and restored on background startup. It must not override a newer `AutoJobsSnapshot`: `selectShownJobReport()` prefers a live Auto Finish run, then a last report only when its timestamp is at least as new as `snapshotAt`, otherwise it falls back to the current snapshot. Do not copy the persisted `last` report into the manual `jobReport` on load.

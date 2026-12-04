@@ -1,5 +1,5 @@
 import { DRONE_EXPEDITION_PROFILE, MERC_EXPEDITION_PROFILES, mercProfileKeyForMarket } from '../../domains/expeditions/profiles.js';
-import { isExpeditionReady, isExpeditionSettled, type ExpeditionOverview } from '../../domains/expeditions/model.js';
+import { isExpeditionLive, isExpeditionPastEnd, isExpeditionReady, isExpeditionSettled, type ExpeditionOverview } from '../../domains/expeditions/model.js';
 import { droneChargeSecondsForMission, type DroneMission, type DroneState } from '../../domains/drone/model.js';
 
 export { DRONE_EXPEDITION_PROFILE, MERC_EXPEDITION_PROFILES, mercProfileKeyForMarket };
@@ -17,23 +17,36 @@ export function partitionExpeditions(overview: ExpeditionOverview | null): Exped
         [...new Map(entries.map((entry) => [entry.id, entry])).values()];
     const active = unique(overview?.active ?? []);
     const archived = unique(overview?.archived ?? []);
-    const activeIds = new Set(active.map((entry) => entry.id));
     const completedAt = (entry: ExpeditionOverview['active'][number]) =>
         entry.completedAt ? Date.parse(entry.completedAt) : Number.NaN;
     // Settled expeditions (reward container already opened) stay hidden from
-    // every stage, including the collapsible history section.
-    const visibleActive = active.filter((entry) => !isExpeditionSettled(entry));
+    // every stage. A stale endsAt row must not appear as "Active Expedition".
+    const now = Date.now();
+    const visibleActive = active.filter((entry) => !isExpeditionSettled(entry) && !isExpeditionPastEnd(entry, now));
     const visibleArchived = archived.filter((entry) => !isExpeditionSettled(entry));
+    const completed = visibleActive.filter((entry) => isExpeditionReady(entry) && entry.containerOpenedAt === null);
+    const completedIds = new Set(completed.map((entry) => entry.id));
+    const live = visibleActive.filter((entry) => isExpeditionLive(entry));
+    // Terminal/unknown rows can arrive in the active room on game builds that
+    // keep a completed slot object around. They are history, never "Active
+    // Expedition".
+    const activeIds = new Set([...live.map((entry) => entry.id), ...completedIds]);
+    const historyById = new Map<string, ExpeditionOverview['active'][number]>();
+    for (const entry of visibleArchived) {
+        if (!activeIds.has(entry.id)) historyById.set(entry.id, entry);
+    }
+    for (const entry of visibleActive) {
+        if (isExpeditionLive(entry) || completedIds.has(entry.id)) continue;
+        historyById.set(entry.id, entry);
+    }
     return {
-        active: visibleActive.filter((entry) => !isExpeditionReady(entry)),
-        completed: visibleActive.filter((entry) => isExpeditionReady(entry) && entry.containerOpenedAt === null),
-        history: visibleArchived
-            .filter((entry) => !activeIds.has(entry.id))
-            .sort((left, right) => {
-                const leftAt = completedAt(left);
-                const rightAt = completedAt(right);
-                return (Number.isFinite(rightAt) ? rightAt : 0) - (Number.isFinite(leftAt) ? leftAt : 0);
-            }),
+        active: live,
+        completed,
+        history: [...historyById.values()].sort((left, right) => {
+            const leftAt = completedAt(left);
+            const rightAt = completedAt(right);
+            return (Number.isFinite(rightAt) ? rightAt : 0) - (Number.isFinite(leftAt) ? leftAt : 0);
+        }),
     };
 }
 

@@ -4,9 +4,7 @@ import { MERC_EXPEDITION_PROFILES, mercProfileKeyForMarket, mercProfileMatchesLo
 import {
     chooseDecisionOption,
     chooseScoredDecisionOption,
-    isExpeditionFailedOrExpired,
     isExpeditionPastEnd,
-    isExpeditionReady,
     occupiesExpeditionSlot,
     type ExpeditionDecision,
     type DecisionPolicy,
@@ -345,12 +343,12 @@ export class ExpeditionCycle {
             if (decisionHandling.waiting) return;
             decisions = decisionHandling.responded;
             // A completed-but-unclaimed expedition still occupies the game's
-            // single slot. Archived ready rows are stale rewards, not a slot.
-            // An expired row is stale too, never a slot owner.
-            const active = [
-                ...overview.value.active.filter((entry) => occupiesExpeditionSlot(entry) && !isExpeditionPastEnd(entry, this.deps.clock.now())),
-                ...overview.value.archived.filter((entry) => !isExpeditionReady(entry) && !isExpeditionFailedOrExpired(entry) && !isExpeditionPastEnd(entry, this.deps.clock.now())),
-            ];
+            // single slot. Archived rows are only promoted by the mapper when
+            // they are explicitly live and not finished; do not re-add every
+            // non-ready archive row here (UNKNOWN/FAILURE rows used to block
+            // launches forever). An expired row is stale, never a slot owner.
+            const active = overview.value.active.filter((entry) =>
+                occupiesExpeditionSlot(entry) && !isExpeditionPastEnd(entry, this.deps.clock.now()));
             // A pending decision always belongs to an in-progress expedition. If the
             // active list is temporarily empty or an entry was dropped by schema
             // validation, this still prevents a duplicate launch.

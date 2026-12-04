@@ -213,9 +213,32 @@ export function isExpeditionPastEnd(expedition: ActiveExpedition, now: number): 
     return Number.isFinite(endsAt) && endsAt <= now;
 }
 
+const FAILED_OR_ENDED_HINTS = [
+    'FAIL',
+    'DEATH',
+    'EXPIRED',
+    'LOST',
+    'ABANDON',
+    'CANCEL',
+    'IDLE',
+    'UNKNOWN',
+] as const;
+
+/** A status that never represents a live expedition. */
 export function isExpeditionFailedOrExpired(expedition: ActiveExpedition): boolean {
     const status = expedition.status.toUpperCase();
-    return status.includes('FAILED') || status.includes('EXPIRED');
+    return FAILED_OR_ENDED_HINTS.some((hint) => status.includes(hint));
+}
+
+/**
+ * Explicitly live statuses. Missing/unknown statuses and historical rows must
+ * not be promoted to the active expedition slot.
+ */
+export function isExpeditionLive(expedition: ActiveExpedition): boolean {
+    const status = expedition.status.toUpperCase();
+    return status.includes('RUNNING')
+        || status.includes('IN_PROGRESS')
+        || status.includes('DECISION_PENDING');
 }
 
 /**
@@ -226,5 +249,8 @@ export function isExpeditionFailedOrExpired(expedition: ActiveExpedition): boole
  */
 export function occupiesExpeditionSlot(expedition: ActiveExpedition): boolean {
     if (isExpeditionFailedOrExpired(expedition)) return false;
-    return expedition.containerOpenedAt === null;
+    if (isExpeditionSettled(expedition)) return false;
+    // A ready row is still claimable and keeps the game's single slot until
+    // its container is opened. Anything else must be explicitly live.
+    return isExpeditionReady(expedition) || isExpeditionLive(expedition);
 }

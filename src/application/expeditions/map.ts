@@ -5,6 +5,8 @@ import {
     rawDecisionSchema,
 } from '../../contracts/expedition.js';
 import {
+    isExpeditionFailedOrExpired,
+    isExpeditionLive,
     isExpeditionPastEnd,
     isExpeditionReady,
     isExpeditionSettled,
@@ -268,15 +270,14 @@ export function mapExpeditionOverview(
     const mappedActive = active.expeditions.map(mapExpedition).filter((entry): entry is ActiveExpedition => entry !== null);
     const mappedArchived = archived.expeditions.map(mapExpedition).filter((entry): entry is ActiveExpedition => entry !== null);
     // Some game builds keep the in-progress expedition in the archived room
-    // while the active room is momentarily empty. Surface those entries as
-    // active rather than showing "No active expedition".
+    // while the active room is momentarily empty. Surface only rows that are
+    // explicitly live and not already finished. Missing/unknown statuses and
+    // old in-progress rows used to be promoted forever, which both showed a
+    // phantom "Active Expedition" and blocked launches.
     const fromArchive = mappedArchived.filter((entry) => {
-        const status = entry.status.toUpperCase();
-        return !isExpeditionReady(entry)
-            && !isExpeditionSettled(entry)
-            && !isExpeditionPastEnd(entry, now)
-            && !status.includes('FAILED')
-            && !status.includes('EXPIRED');
+        if (!isExpeditionLive(entry) || entry.completedAt !== null) return false;
+        if (isExpeditionReady(entry) || isExpeditionFailedOrExpired(entry) || isExpeditionSettled(entry)) return false;
+        return !isExpeditionPastEnd(entry, now);
     });
     const activeById = new Map(mappedActive.map((entry) => [entry.id, entry]));
     for (const entry of fromArchive) {
