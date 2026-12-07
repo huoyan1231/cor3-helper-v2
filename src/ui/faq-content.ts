@@ -51,8 +51,8 @@ export const FAQ_ENTRIES: readonly FaqEntry[] = [
             zh: '有没有 FireFox 系浏览器的版本？',
         },
         answer: {
-            en: 'Yes. Other forks based on this project exist; look for them on the project’s GitHub page.',
-            zh: '有的，有基于当前项目制作的其他 fork 版本，可以自行去项目的 Github 主页查找。',
+            en: 'Yes. Chrome and Firefox builds are published together. Download `COR3 Helper Firefox <version>.xpi` from GitHub Releases. Firefox does not expose the native side panel API, so Side panel automatically falls back to a detached window.',
+            zh: '有。项目现在同时发布 Chrome 和 Firefox 构建；在 GitHub Releases 中下载 `COR3 Helper Firefox <版本>.xpi` 即可安装。Firefox 不支持原生侧边栏 API，因此侧边栏打开方式会自动回退为独立窗口。',
         },
     },
     {

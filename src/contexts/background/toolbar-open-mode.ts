@@ -73,10 +73,12 @@ export function registerToolbarOpenMode({ settings, logger }: ToolbarOpenModeDep
         } catch (error) {
             logger.warn(LOG_SCOPE, `Failed to set the action popup: ${errorText(error)}`);
         }
-        try {
-            await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: mode === 'sidePanel' });
-        } catch (error) {
-            logger.warn(LOG_SCOPE, `Failed to set the side panel behavior: ${errorText(error)}`);
+        if (typeof chrome.sidePanel !== 'undefined' && typeof chrome.sidePanel.setPanelBehavior === 'function') {
+            try {
+                await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: mode === 'sidePanel' });
+            } catch (error) {
+                logger.warn(LOG_SCOPE, `Failed to set the side panel behavior: ${errorText(error)}`);
+            }
         }
     }
 

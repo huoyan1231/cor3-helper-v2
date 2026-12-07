@@ -2,7 +2,7 @@
 
 **English** · [简体中文](./README.zh-CN.md)
 
-A Chrome extension for [cor3.gg](https://cor3.gg) that monitors markets, jobs, expeditions, daily ops, inventory and loadout, and provides optional automation.
+A Chrome/Firefox extension for [cor3.gg](https://cor3.gg) that monitors markets, jobs, expeditions, daily ops, inventory and loadout, and provides optional automation.
 
 This branch (`v2`) contains the **2.0 release line**. It is not the stable v1 extension.
 
@@ -16,29 +16,32 @@ This branch (`v2`) contains the **2.0 release line**. It is not the stable v1 ex
 - Version: `package.json` `version` + `cor3Fork.releaseLabel`
 - Branch: `v2`
 - Architecture: typed, layered 2.0 rewrite (domain / application / infrastructure / contexts)
-- Build output: `dist/` (Manifest V3)
-- Verification: typecheck, lint, Vitest (167 files / 1412 tests) and build pass at `2.5.20`; CI runs the same checks on pull requests
+- Build output: `dist/` (Chrome MV3) and `dist-firefox/` (Firefox MV3)
+- Verification: typecheck, lint, Vitest (167 files / 1408 tests) and build pass at `2.5.20`; CI runs the same checks on pull requests
 - Known gaps: the static catalog artifact still needs a real module dump, and background/content/portal plus UI rendering tests remain incomplete; see [feature inventory](./docs/architecture/cor3-helper-2.0-feature-inventory-and-tech-debt.md)
 
 ## Requirements
 
 - Node.js 24+
 - npm 11+
-- Chrome 120+ (Chromium; the full UI can run in the side panel or a detached window)
+- Chrome 120+ (Chromium; native side panel supported)
+- Firefox 121+ (the side panel falls back to a detached window because Firefox has no `chrome.sidePanel` API)
 
 ## Build
 
 ```bash
 npm install
-npm run build       # -> dist/
+npm run build          # -> dist/ and dist-firefox/
+npm run build:chrome   # -> dist/ only
+npm run build:firefox  # -> dist-firefox/ only
 ```
 
 Load the extension:
 
-1. Open `chrome://extensions`
-2. Enable **Developer mode**
-3. Choose **Load unpacked** and select the `dist/` directory
-4. Open <https://cor3.gg>
+- Chrome: open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select `dist/`.
+- Firefox: open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `dist-firefox/manifest.json`.
+
+Then open <https://cor3.gg>.
 
 Minified build:
 
@@ -48,24 +51,21 @@ npm run build:min
 
 ## Release
 
-Releases are tag-driven. Set `package.json` `version`, push a matching tag, and GitHub Actions builds and publishes `COR3 Helper v<version>-salta.zip`.
+Releases are tag-driven. Set `package.json` `version`, push a matching tag, and GitHub Actions builds and publishes `COR3 Helper <version>.zip` for Chrome and `COR3 Helper Firefox <version>.xpi` for Firefox.
 
 ```bash
-# package.json: "version": "2.1.0"
-git add package.json
-git commit -m "chore(release): v2.1.0-salta"
-git tag v2.1.0-salta
+npm run bump -- 2.1.0
 git push origin v2
-git push origin v2.1.0-salta
+git push origin v2.1.0
 ```
 
-The tag must equal `<version>-<cor3Fork.releaseLabel>`. Local builds use `<version>-salta.<build>`; releases use `<version>-salta`. Both use the `COR3 Helper 2.0` identity and extension key.
+Prefer `npm run bump` so semantic version, versionCode, `update.json`, build, commit and tag stay in sync. The tag must equal `v<version>`. Chrome keeps the stable extension key; Firefox uses `browser_specific_settings.gecko.id` with `strict_min_version: 121.0`.
 
 ## Scripts
 
 | Command | Purpose |
 |---|---|
-| `npm run build` | Build the extension into `dist/` |
+| `npm run build` | Build Chrome (`dist/`) and Firefox (`dist-firefox/`) |
 | `npm run build:min` | Minified build |
 | `npm run typecheck` | Strict TypeScript check |
 | `npm run lint` | oxlint over `src/` |

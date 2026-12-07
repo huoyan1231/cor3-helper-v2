@@ -8,7 +8,8 @@ Requirements:
 
 - Node.js 24+
 - npm 11+
-- Chrome 120+ (or another Chromium browser with side panel support)
+- Chrome 120+ (or another Chromium browser with native side panel support)
+- Firefox 121+ for the Firefox build (side panel falls back to a detached window)
 
 Setup:
 
@@ -20,14 +21,14 @@ npm install
 npm run build
 ```
 
+`npm run build` generates both `dist/` (Chrome) and `dist-firefox/` (Firefox). Use `npm run build:chrome` or `npm run build:firefox` for one target.
+
 Load the extension:
 
-1. Open `chrome://extensions`
-2. Enable **Developer mode**
-3. Choose **Load unpacked** and select the generated `dist/` directory
-4. Open <https://cor3.gg> and test against the live game
+- Chrome: open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select `dist/`.
+- Firefox: open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `dist-firefox/manifest.json`.
 
-Re-run `npm run build` after source changes, then reload the extension.
+Open <https://cor3.gg> and test against the live game. Re-run `npm run build` after source changes, then reload the extension.
 
 ## Project structure
 
@@ -73,21 +74,15 @@ npm run format:check
 
 ## Release
 
-Releases are tag-driven. The tag must equal `package.json.version` plus `cor3Fork.releaseLabel`:
+Releases are tag-driven. Use `npm run bump -- <version>` so semantic version, versionCode, `update.json`, build, commit and tag stay in sync, then push the branch and the specific `v<version>` tag:
 
 ```bash
-# 1. set "version" in package.json (for example 2.1.0)
-# 2. commit
-git add package.json
-git commit -m "chore(release): v2.1.0-<maintainer>"
-
-# 3. push the branch and the tag
+npm run bump -- 2.1.0
 git push origin v2
-git tag v2.1.0-<maintainer>
-git push origin v2.1.0-<maintainer>
+git push origin v2.1.0
 ```
 
-GitHub Actions then runs typecheck/lint/test/build, packages `dist` as `COR3 Helper v2.1.0-<maintainer>.zip`, and publishes the GitHub Release. A tag that does not match the committed version fails before building.
+GitHub Actions then runs typecheck/lint/test/build, packages `dist/` as `COR3 Helper <version>.zip` and `dist-firefox/` as `COR3 Helper Firefox <version>.xpi`, and publishes both to the GitHub Release. A tag that does not match the committed version fails before building.
 
 Do not use `git push --tags`: the repository carries upstream v1 tags. Push the specific release tag.
 

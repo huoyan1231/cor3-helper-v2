@@ -3,7 +3,7 @@
 - **Status:** Accepted; implementation ongoing on `v2` (version `2.5.20`)
 - **Date:** 2026-11-08
 - **Last status update:** 2026-12-07
-- **Current verification:** typecheck, lint, Vitest (167 files / 1412 tests) and build pass at this version (2026-12-07).
+- **Current verification:** typecheck, lint, Vitest (167 files / 1408 tests) and build pass at this version (2026-12-07).
 - **Baseline:** `experimental` at `c7b69c7` (`v1.8.6-salta-exp.2`)
 - **Related audit:** [`cor3-helper-2.0-architecture-audit.md`](./cor3-helper-2.0-architecture-audit.md)
 - **Scope:** architecture, technology selection, security, repository strategy, UI, loadout data, release identity
@@ -309,6 +309,12 @@ Rules:
 - If the final identity differs, provide a settings export/import migration path.
 - The release workflow must verify which identity is being built.
 - **Implementation note (2.0.0):** the development phase is complete. Local and release builds use the same `COR3 Helper 2.0` identity, extension key and `version_name`. This supersedes the separate-dev-identity profile for 2.0. Migration from v1 remains O-002.
+
+### D-011 — Firefox 121+ build target (2026-12-07)
+
+**Decision:** Ship a second Manifest V3 build for Firefox 121+ from the same TypeScript source. Chrome remains the primary MV3 service-worker build; Firefox uses an event page declared with `background.scripts`. The Firefox manifest removes the Chrome extension `key`, `version_name`, `side_panel` and `sidePanel` permission, and adds a fixed Gecko id `cor3-helper-v2@huoyan1231.github.com` with `strict_min_version: 121.0`.
+
+**Rules:** Do not introduce `browser.*` calls or a second browser abstraction layer. Keep the existing `chrome.*` namespace and confine capability checks to infrastructure adapters. Firefox has no `chrome.sidePanel`; `openWorkspaceSidePanel()` falls back to the detached window and toolbar mode skips `setPanelBehavior()`. Domain and application code remain browser-free. Release CI publishes both the Chrome ZIP and the Firefox XPI. This resolves O-005 for the current fork; other browser targets remain open.
 
 ---
 
@@ -703,7 +709,7 @@ Remaining focus:
 | O-002 | Final extension identity | **Narrowed:** local and release share the same key/ID; migration from v1 remains open | Maintainer |
 | O-003 | Preact Signals vs local hooks/store | **Resolved:** local hooks + pure view models chosen in H8 Phase 7 | — |
 | O-004 | Hidden route model | Task-gated vs permanent | Network validation |
-| O-005 | Target browser matrix | Chrome only vs Chromium/Edge | Maintainer |
+| O-005 | Target browser matrix | **Resolved for Chrome 120+ and Firefox 121+ by D-011**; other browsers remain open | Maintainer |
 | O-006 | v1 critical-fix policy | Freeze scope | Maintainer |
 | O-007 | “Must preserve” parity list | Scope control | Maintainer review |
 | O-008 | Catalog extraction game-terms compliance | Legal/account safety | Maintainer |

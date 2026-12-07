@@ -4,7 +4,7 @@
 
 The project is on the `v2` branch and contains the 2.0 rewrite. v1 is no longer in the working tree; it remains available in git history as a behavior reference.
 
-Last verified: 2026-12-07 at `2.5.20`. Typecheck, lint, Vitest (167 files / 1412 tests) and build pass. The remaining gaps are tracked in the feature inventory (H4, H10, M7, O-016).
+Last verified: 2026-12-07 at `2.5.20`. Typecheck, lint, Vitest (167 files / 1408 tests) and build pass. The remaining gaps are tracked in the feature inventory (H4, H10, M7, O-016).
 
 Authoritative decisions:
 
@@ -16,8 +16,8 @@ Authoritative decisions:
 ```text
 MAIN world       content-early + injected game engines
 ISOLATED world   content bridge + DOM automation + SAI overlay
-Service worker   background scheduler
-Extension UI     Preact popup / side panel / detached window / DevTools
+Background       Chrome MV3 service worker / Firefox MV3 event page
+Extension UI     Preact popup / side panel (Chrome) or detached window / DevTools
 ```
 
 Every cross-context message uses a typed, versioned envelope. No new global `window.__cor3*` state is allowed. Cross-context messages are validated with Zod at the receiving boundary.
@@ -79,7 +79,7 @@ The 2.0 source was promoted from the transitional workspace to the root `src` la
 
 ## Release
 
-Releases are tag-driven. `package.json.version` plus `cor3Fork.releaseLabel` must equal the pushed tag (`v<version>-<releaseLabel>`). GitHub Actions verifies the version, builds the release manifest (`COR3 Helper 2.0`), packages `COR3 Helper v<version>-salta.zip`, and publishes the GitHub Release. Local builds use `<version>-salta.<build>` and releases use `<version>-salta`; both share the same extension key.
+Releases are tag-driven. `npm run bump -- <version>` keeps `package.json.version`, `cor3Fork.versionCode`, `update.json`, build, commit and tag in sync; the pushed tag must be `v<version>`. GitHub Actions verifies both manifests, packages `COR3 Helper <version>.zip` from `dist/` and `COR3 Helper Firefox <version>.xpi` from `dist-firefox/`, and publishes both to the GitHub Release. Chrome keeps the stable extension key; Firefox uses a fixed Gecko id with `strict_min_version: 121.0`.
 
 ## Security
 
@@ -94,5 +94,5 @@ Releases are tag-driven. `package.json.version` plus `cor3Fork.releaseLabel` mus
 npm run typecheck
 npm test
 npm run lint
-npm run build          # extension -> dist/
+npm run build          # extension -> dist/ and dist-firefox/
 ```

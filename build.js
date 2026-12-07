@@ -4,27 +4,37 @@ const path = require('path');
 
 const V2 = __dirname;
 const ROOT = __dirname;
-const DIST = path.join(ROOT, 'dist');
+const CHROME_DIST = path.join(ROOT, 'dist');
+const FIREFOX_DIST = path.join(ROOT, 'dist-firefox');
 const pkg = JSON.parse(fs.readFileSync(path.join(V2, 'package.json'), 'utf8'));
 const versionName = (process.env.COR3_VERSION_NAME || '').trim() || pkg.version;
 
-function cleanDist() {
-    if (fs.existsSync(DIST)) fs.rmSync(DIST, { recursive: true, force: true });
-    fs.mkdirSync(DIST, { recursive: true });
+const args = process.argv.slice(2);
+const requestedTarget = args.find((arg) => arg === 'chrome' || arg === 'firefox' || arg === 'all');
+const targets = !requestedTarget || requestedTarget === 'all' ? ['chrome', 'firefox'] : [requestedTarget];
+const minify = process.env.MINIFY === '1' || args.includes('--minify');
+
+function distFor(target) {
+    return target === 'firefox' ? FIREFOX_DIST : CHROME_DIST;
 }
 
-function copyFile(relative, destination) {
+function cleanDist(dist) {
+    if (fs.existsSync(dist)) fs.rmSync(dist, { recursive: true, force: true });
+    fs.mkdirSync(dist, { recursive: true });
+}
+
+function copyFile(relative, dist, destination) {
     const src = path.join(V2, relative);
     if (!fs.existsSync(src)) return;
-    const dest = path.join(DIST, destination || path.basename(relative));
+    const dest = path.join(dist, destination || path.basename(relative));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(src, dest);
 }
 
-function copyRootFile(relative, destination) {
+function copyRootFile(relative, dist, destination) {
     const src = path.join(ROOT, relative);
     if (!fs.existsSync(src)) return;
-    const dest = path.join(DIST, destination || path.basename(relative));
+    const dest = path.join(dist, destination || path.basename(relative));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(src, dest);
 }
@@ -40,102 +50,91 @@ function copyDir(src, dest) {
     }
 }
 
-function writeManifest() {
+function writeManifest(target, dist) {
     const manifest = JSON.parse(fs.readFileSync(path.join(V2, 'manifest.json'), 'utf8'));
     manifest.version = pkg.version;
-    manifest.version_name = versionName;
-    fs.writeFileSync(path.join(DIST, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+
+    if (target === 'firefox') {
+        delete manifest.key;
+        delete manifest.version_name;
+        delete manifest.side_panel;
+        manifest.permissions = manifest.permissions.filter((permission) => permission !== 'sidePanel');
+        manifest.background = { scripts: ['background.js'] };
+        manifest.browser_specific_settings = {
+            gecko: {
+                id: 'cor3-helper-v2@huoyan1231.github.com',
+                strict_min_version: '121.0',
+            },
+        };
+    } else {
+        manifest.version_name = versionName;
+    }
+
+    fs.writeFileSync(path.join(dist, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 }
 
-async function build() {
-    cleanDist();
-    writeManifest();
-    copyFile('src/html/popup.html');
-    copyFile('src/html/sidepanel.html');
-    copyFile('src/html/popup.css');
-    copyFile('src/html/devtools.html');
-    copyFile('src/html/devtools-panel.html');
-    copyFile('src/html/devtools-log-viewer.html');
-    copyFile('src/html/devtools.css');
-    copyRootFile('src/libs/notepack.min.js');
-    copyRootFile('src/libs/msgpack-codec.js');
-    copyRootFile('catalog/item-catalog.json');
-    copyDir(path.join(ROOT, 'icon'), path.join(DIST, 'icon'));
-    copyDir(path.join(ROOT, 'factions'), path.join(DIST, 'factions'));
+function copyStaticAssets(dist) {
+    copyFile('src/html/popup.html', dist);
+    copyFile('src/html/sidepanel.html', dist);
+    copyFile('src/html/popup.css', dist);
+    copyFile('src/html/devtools.html', dist);
+    copyFile('src/html/devtools-panel.html', dist);
+    copyFile('src/html/devtools-log-viewer.html', dist);
+    copyFile('src/html/devtools.css', dist);
+    copyRootFile('src/libs/notepack.min.js', dist);
+    copyRootFile('src/libs/msgpack-codec.js', dist);
+    copyRootFile('catalog/item-catalog.json', dist);
+    copyDir(path.join(ROOT, 'icon'), path.join(dist, 'icon'));
+    copyDir(path.join(ROOT, 'factions'), path.join(dist, 'factions'));
+}
 
-    const common = {
+function common(target, dist) {
+    return {
         bundle: true,
         format: 'iife',
         target: ['chrome120'],
         sourcemap: false,
-        minify: process.env.MINIFY === '1',
+        minify,
         legalComments: 'none',
         logLevel: 'info',
         jsx: 'automatic',
         jsxImportSource: 'preact',
-        outdir: DIST,
+        outdir: dist,
         define: {
+            __COR3_BROWSER__: JSON.stringify(target),
             __COR3_VERSION_CODE__: JSON.stringify(pkg.cor3Fork?.versionCode ?? 0),
         },
     };
+}
 
-    await esbuild.build({
-        ...common,
-        entryPoints: [path.join(V2, 'src/contexts/background/index.ts')],
-        outfile: path.join(DIST, 'background.js'),
+async function buildTarget(target) {
+    const dist = distFor(target);
+    cleanDist(dist);
+    writeManifest(target, dist);
+    copyStaticAssets(dist);
+
+    const shared = common(target, dist);
+    const entry = (source, output) => esbuild.build({
+        ...shared,
+        entryPoints: [path.join(V2, source)],
+        outfile: path.join(dist, output),
         outdir: undefined,
     });
 
-    await esbuild.build({
-        ...common,
-        entryPoints: [path.join(V2, 'src/contexts/main-world/index.ts')],
-        outfile: path.join(DIST, 'main-world.js'),
-        outdir: undefined,
-    });
+    await entry('src/contexts/background/index.ts', 'background.js');
+    await entry('src/contexts/main-world/index.ts', 'main-world.js');
+    await entry('src/contexts/content/index.ts', 'content.js');
+    await entry('src/contexts/popup/index.tsx', 'popup.js');
+    await entry('src/contexts/sidepanel/index.tsx', 'sidepanel.js');
+    await entry('src/contexts/devtools/index.ts', 'devtools.js');
+    await entry('src/contexts/devtools/panel.tsx', 'devtools-panel.js');
+    await entry('src/contexts/devtools/log-viewer.tsx', 'devtools-log-viewer.js');
 
-    await esbuild.build({
-        ...common,
-        entryPoints: [path.join(V2, 'src/contexts/content/index.ts')],
-        outfile: path.join(DIST, 'content.js'),
-        outdir: undefined,
-    });
+    console.log(`Built ${versionName} (${target}) into ${dist}`);
+}
 
-    await esbuild.build({
-        ...common,
-        entryPoints: [path.join(V2, 'src/contexts/popup/index.tsx')],
-        outfile: path.join(DIST, 'popup.js'),
-        outdir: undefined,
-    });
-
-    await esbuild.build({
-        ...common,
-        entryPoints: [path.join(V2, 'src/contexts/sidepanel/index.tsx')],
-        outfile: path.join(DIST, 'sidepanel.js'),
-        outdir: undefined,
-    });
-
-    await esbuild.build({
-        ...common,
-        entryPoints: [path.join(V2, 'src/contexts/devtools/index.ts')],
-        outfile: path.join(DIST, 'devtools.js'),
-        outdir: undefined,
-    });
-
-    await esbuild.build({
-        ...common,
-        entryPoints: [path.join(V2, 'src/contexts/devtools/panel.tsx')],
-        outfile: path.join(DIST, 'devtools-panel.js'),
-        outdir: undefined,
-    });
-
-    await esbuild.build({
-        ...common,
-        entryPoints: [path.join(V2, 'src/contexts/devtools/log-viewer.tsx')],
-        outfile: path.join(DIST, 'devtools-log-viewer.js'),
-        outdir: undefined,
-    });
-
-    console.log(`Built ${versionName} into ${DIST}`);
+async function build() {
+    for (const target of targets) await buildTarget(target);
 }
 
 build().catch((err) => {

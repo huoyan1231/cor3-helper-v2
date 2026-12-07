@@ -40,6 +40,12 @@ Every commit bumps `package.json` → `cor3Fork.versionCode` by 1 (e.g. 301 → 
 
 For a version bump, run `npm run bump -- <x.y.z>` (script `bump.mjs`): it updates all version fields plus versionCode, mirrors `versionName` and the new versionCode into `update.json`, builds, commits and creates the annotated tag in one shot. Avoid doing these steps by hand.
 
+### Firefox build rule
+
+`npm run build` produces both `dist/` (Chrome MV3 service worker) and `dist-firefox/` (Firefox MV3 event page). `build.js` is the single place that derives the Firefox manifest from `manifest.json`: remove `key`, `version_name`, `side_panel` and the `sidePanel` permission, add `browser_specific_settings.gecko.id` with `strict_min_version: 121.0`, and use `background.scripts: ['background.js']`. Do not hand-edit `dist-firefox/manifest.json`.
+
+Firefox does not implement `chrome.sidePanel`. Browser-specific capability checks belong in infrastructure adapters only: `openWorkspaceSidePanel()` falls back to the detached window, and toolbar mode skips `setPanelBehavior()` when the API is absent. Keep domain/application code browser-free. Release CI publishes both `COR3 Helper <tag>.zip` and `COR3 Helper Firefox <tag>.xpi`; the XPI root must be the Firefox build directory.
+
 ### Documentation sync rule
 
 Any change that adds or modifies user-facing behavior, contracts, ports or protocols must update `AGENTS.md` and the relevant `docs/` files in the same change. Key docs: `docs/cor3-ws-events.md` (WS frames), `docs/security.md` (tokens), and `docs/architecture/cor3-helper-2.0-feature-inventory-and-tech-debt.md` (feature history — add a new dated Part, keep old Parts as history). Update version anchors when bumping the version. Do not silently let docs drift from code.

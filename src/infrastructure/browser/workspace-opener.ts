@@ -1,6 +1,14 @@
 const WORKSPACE_DOCUMENT = 'sidepanel.html';
 
+/** Firefox does not implement chrome.sidePanel; fall back to the detached window. */
+export function isSidePanelAvailable(): boolean {
+    return typeof chrome !== 'undefined'
+        && typeof chrome.sidePanel !== 'undefined'
+        && typeof chrome.sidePanel.open === 'function';
+}
+
 export async function openWorkspaceSidePanel(): Promise<boolean> {
+    if (!isSidePanelAvailable()) return openWorkspaceWindow();
     try {
         const current = await chrome.windows.getCurrent();
         if (current.id === undefined) return false;
