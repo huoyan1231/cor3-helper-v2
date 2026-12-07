@@ -29,6 +29,7 @@ const EXPECTED_BRIDGE_TYPES = [
     'auto-jobs.status',
     'autoPageRefresh.status',
     'automation.logs',
+    'community.registry',
     'daily.autoDisable',
     'daily.autoEnable',
     'daily.autoStatus',

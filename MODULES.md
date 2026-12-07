@@ -111,10 +111,11 @@ Behavior note: a known decrypt file type (for example `.xvct`) is planned exactl
 ## Current verification and known gaps
 
 - Last verified: 2026-12-07, version `2.5.20`.
-- `npm run typecheck`, `npm run lint`, `npm test` (167 files / 1408 tests) and `npm run build` pass; build writes `dist/` for Chrome and `dist-firefox/` for Firefox.
+- `npm run typecheck`, `npm run lint`, `npm test` (173 files / 1478 tests) and `npm run build` pass; build writes `dist/` for Chrome and `dist-firefox/` for Firefox.
 - No domain/application imports of `chrome`, `window`, `document`, WebSocket, fetch or IndexedDB; an architecture-boundary test enforces this and the UI layer rules.
 - Persisted stores now use versioned envelopes with idempotent migrations (H9).
 - Release builds are tag-driven: `npm run bump` keeps `v<version>` in sync, and CI publishes `COR3 Helper <version>.zip` for Chrome plus `COR3 Helper Firefox <version>.xpi` for Firefox.
+- Community / Branch registry: `community/registry.json` is validated at the boundary and exposed through `community.registry`; the UI page is persisted in `WORKSPACE_PAGES` and checked by `community:validate` / `community:test`.
 - Known gaps: H4 still needs a real `catalog/item-catalog.json` artifact (the loader now merges); H10 still needs background/content/portal and UI rendering tests; M7 unused settings remain open; O-016 settings sync remains a proposal.
 - Runtime logs (`*.log`) and `dist-tools/` are ignored by git and must not be committed.
 

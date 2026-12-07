@@ -4,7 +4,7 @@
 
 The project is on the `v2` branch and contains the 2.0 rewrite. v1 is no longer in the working tree; it remains available in git history as a behavior reference.
 
-Last verified: 2026-12-07 at `2.5.20`. Typecheck, lint, Vitest (167 files / 1408 tests) and build pass. The remaining gaps are tracked in the feature inventory (H4, H10, M7, O-016).
+Last verified: 2026-12-07 at `2.5.20`. Typecheck, lint, Vitest (173 files / 1478 tests) and build pass. The remaining gaps are tracked in the feature inventory (H4, H10, M7, O-016).
 
 Authoritative decisions:
 
@@ -80,6 +80,10 @@ The 2.0 source was promoted from the transitional workspace to the root `src` la
 ## Release
 
 Releases are tag-driven. `npm run bump -- <version>` keeps `package.json.version`, `cor3Fork.versionCode`, `update.json`, build, commit and tag in sync; the pushed tag must be `v<version>`. GitHub Actions verifies both manifests, packages `COR3 Helper <version>.zip` from `dist/` and `COR3 Helper Firefox <version>.xpi` from `dist-firefox/`, and publishes both to the GitHub Release. Chrome keeps the stable extension key; Firefox uses a fixed Gecko id with `strict_min_version: 121.0`.
+
+## Community registry
+
+The Community / Branch page reads a Zod-validated static registry (`community/registry.json`) through a popup bridge command. Registry entries are third-party fork listings, not official builds; validation happens at the boundary and untrusted URLs are rejected. The page is persisted in `WORKSPACE_PAGES` like other workspace views. `npm run community:validate` and `npm run community:test` check the data file and CLI.
 
 ## Security
 

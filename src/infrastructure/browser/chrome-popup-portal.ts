@@ -11,6 +11,7 @@ import { UpdateChecker } from '../update/update-checker.js';
 import { toVersionCode } from '../../kernel/version.js';
 import { updateCheckResultSchema, type UpdateCheckResult } from '../../contracts/update-check.js';
 import { autoPageRefreshStatusSchema, type AutoPageRefreshStatus } from '../../contracts/auto-page-refresh.js';
+import { communityRegistryViewSchema, type CommunityRegistryView } from '../../contracts/community-registry.js';
 import type { AutoDailyStatus, AutoDroneStatus, AutoExpeditionStatus, AutoFinishRunResult, AutoFinishStatus, AutoJobsSnapshot, AutoJobsStatus, AutoMailStatus, BackgroundEvent, CachedMarketView, DailyHackResult, DebugLogLine, DismissFailedSummary, DroneAutoResult, InventoryFilterOptions, InventoryFilterResult, InventoryItemSellResult, InventoryPreviewResult, InventorySortResult, InventoryView, JobAllMarketsResult, JobHistoryEntry, JobMarketSyncResult, JobQueueResult, JobQueueState, LoadoutApplyResult, LoadoutView, MailClaimResult, MarketOptionsView, ActivityState, MaintenanceForceSummary, MaintenanceTarget, NetworkDiagnostics, NetworkServerSummary, OverviewState, PopupPortal, ValuableForceMaintenanceStart, ValuableMaintenanceServer, ValuableReport, ValuableRunState, ValuableSaleResult, ValuableSearchResult, ValuableSellOptions } from '../../application/popup/portal.js';
 import type { NetworkOperationQueueStatus } from '../../application/network/operation-queue.js';
 import { gameReadinessSchema } from '../../application/game/readiness.js';
@@ -848,6 +849,11 @@ export class ChromePopupPortal implements PopupPortal {
     updateStatus(): Promise<{ ok: true; value: UpdateCheckResult | null } | { ok: false; error: { code: string; message: string } }> {
         return this.client.request('system.updateStatus', {}, updateCheckResultSchema.nullable(), 10_000) as
             Promise<{ ok: true; value: UpdateCheckResult | null } | { ok: false; error: { code: string; message: string } }>;
+    }
+
+    communityRegistry(): Promise<{ ok: true; value: CommunityRegistryView } | { ok: false; error: { code: string; message: string } }> {
+        return this.client.request('community.registry', {}, communityRegistryViewSchema, 15_000) as
+            Promise<{ ok: true; value: CommunityRegistryView } | { ok: false; error: { code: string; message: string } }>;
     }
 
     getSettings() {

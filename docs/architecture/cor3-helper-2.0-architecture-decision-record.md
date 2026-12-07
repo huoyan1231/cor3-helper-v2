@@ -3,7 +3,7 @@
 - **Status:** Accepted; implementation ongoing on `v2` (version `2.5.20`)
 - **Date:** 2026-11-08
 - **Last status update:** 2026-12-07
-- **Current verification:** typecheck, lint, Vitest (167 files / 1408 tests) and build pass at this version (2026-12-07).
+- **Current verification:** typecheck, lint, Vitest (173 files / 1478 tests) and build pass at this version (2026-12-07).
 - **Baseline:** `experimental` at `c7b69c7` (`v1.8.6-salta-exp.2`)
 - **Related audit:** [`cor3-helper-2.0-architecture-audit.md`](./cor3-helper-2.0-architecture-audit.md)
 - **Scope:** architecture, technology selection, security, repository strategy, UI, loadout data, release identity
@@ -315,6 +315,12 @@ Rules:
 **Decision:** Ship a second Manifest V3 build for Firefox 121+ from the same TypeScript source. Chrome remains the primary MV3 service-worker build; Firefox uses an event page declared with `background.scripts`. The Firefox manifest removes the Chrome extension `key`, `version_name`, `side_panel` and `sidePanel` permission, and adds a fixed Gecko id `cor3-helper-v2@huoyan1231.github.com` with `strict_min_version: 121.0`.
 
 **Rules:** Do not introduce `browser.*` calls or a second browser abstraction layer. Keep the existing `chrome.*` namespace and confine capability checks to infrastructure adapters. Firefox has no `chrome.sidePanel`; `openWorkspaceSidePanel()` falls back to the detached window and toolbar mode skips `setPanelBehavior()`. The Firefox build declares `data_collection_permissions.required: ['none']` for AMO and compiles Chrome-only sidePanel branches plus Preact's unused dynamic `innerHTML` path out of the bundle; domain and application code remain browser-free. Release CI publishes both the Chrome ZIP and the Firefox XPI and rejects AMO static-warning patterns. This resolves O-005 for the current fork; other browser targets remain open.
+
+### D-012 — Community / Branch registry page (2026-12-07)
+
+**Decision:** Adopt upstream's Community registry feature as a `community` workspace page labeled `Branch`. `community/registry.json` remains the only data source; the list is validated with `communityRegistryViewSchema` at the popup bridge boundary and unsafe repository/release URLs are rejected. The page is persisted in `WORKSPACE_PAGES` and appears after `faq` and before the optional `developer` page.
+
+**Rules:** Fork navigation invariants remain: `autoRefresh`, settings-gated `droneMission`, helper-mode visibility and navigable overflow arrows stay unchanged. Registry entries are third-party and untrusted; do not treat listing as certification. Use `npm run community:validate` / `npm run community:test` for registry data changes. No new runtime dependencies are introduced.
 
 ---
 

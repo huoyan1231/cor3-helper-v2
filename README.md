@@ -17,7 +17,7 @@ This branch (`v2`) contains the **2.0 release line**. It is not the stable v1 ex
 - Branch: `v2`
 - Architecture: typed, layered 2.0 rewrite (domain / application / infrastructure / contexts)
 - Build output: `dist/` (Chrome MV3) and `dist-firefox/` (Firefox MV3)
-- Verification: typecheck, lint, Vitest (167 files / 1408 tests) and build pass at `2.5.20`; CI runs the same checks on pull requests
+- Verification: typecheck, lint, Vitest (173 files / 1478 tests) and build pass at `2.5.20`; CI runs the same checks on pull requests
 - Known gaps: the static catalog artifact still needs a real module dump, and background/content/portal plus UI rendering tests remain incomplete; see [feature inventory](./docs/architecture/cor3-helper-2.0-feature-inventory-and-tech-debt.md)
 
 ## Requirements
@@ -71,8 +71,10 @@ Prefer `npm run bump` so semantic version, versionCode, `update.json`, build, co
 | `npm run lint` | oxlint over `src/` |
 | `npm test` | Vitest unit tests |
 | `npm run format` | Format source with Prettier |
-| `npm run clean` | Remove `dist/` and `dist-tools/` |
+| `npm run clean` | Remove `dist/`, `dist-firefox/` and `dist-tools/` |
 | `npm run catalog` | Build/validate the static item catalog CLI |
+| `npm run community:validate` | Validate `community/registry.json` |
+| `npm run community:test` | Run the Community registry CLI tests |
 
 ## Project structure
 
@@ -103,6 +105,7 @@ manifest.json      Manifest V3 source (version injected at build time)
 - [H8 background decomposition design](./docs/architecture/cor3-helper-2.0-h8-background-decomposition-design.md)
 - [Settings sync assessment](./docs/architecture/cor3-helper-2.0-settings-sync-assessment.md)
 - [Static catalog generation](./catalog/README.md)
+- [Community fork directory](./community/README.md)
 - [Security notes](./docs/security.md)
 
 ## Contributing

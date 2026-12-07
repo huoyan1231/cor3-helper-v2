@@ -46,6 +46,12 @@ For a version bump, run `npm run bump -- <x.y.z>` (script `bump.mjs`): it update
 
 Firefox does not implement `chrome.sidePanel`. Browser-specific capability checks belong in infrastructure adapters only: `openWorkspaceSidePanel()` falls back to the detached window, and toolbar mode skips `setPanelBehavior()` when the API is absent. The Firefox bundle must not contain static `sidePanel.open` / `sidePanel.setPanelBehavior` references or Preact's dynamic `innerHTML=` assignment; use the `__COR3_BROWSER__` build flag and the Firefox Preact plugin to remove them. Keep domain/application code browser-free. Release CI publishes both `COR3 Helper <tag>.zip` and `COR3 Helper Firefox <tag>.xpi`; the XPI root must be the Firefox build directory, and CI rejects AMO static-warning patterns.
 
+Community / Branch registry:
+
+- `community/registry.json` is the only data source for third-party fork listings. Validate external data with `communityRegistryViewSchema` at the bridge boundary and reject unsafe URLs; entries are not official or audited builds.
+- `community` is a workspace page alongside fork `autoRefresh`, settings-gated `droneMission`, and `faq`. Navigation order is `... settings, faq, community, [developer]`; helper mode still hides Automation/Developer and `hideWingsOfMars` still controls Wings of Mars.
+- Use `npm run community:validate` / `npm run community:test` for registry changes. Fork identity and Firefox build rules are unaffected.
+
 ### Documentation sync rule
 
 Any change that adds or modifies user-facing behavior, contracts, ports or protocols must update `AGENTS.md` and the relevant `docs/` files in the same change. Key docs: `docs/cor3-ws-events.md` (WS frames), `docs/security.md` (tokens), and `docs/architecture/cor3-helper-2.0-feature-inventory-and-tech-debt.md` (feature history — add a new dated Part, keep old Parts as history). Update version anchors when bumping the version. Do not silently let docs drift from code.

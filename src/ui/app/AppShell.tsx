@@ -37,6 +37,7 @@ export function buildNavPages({ language, helperMode, developerMode, hideWingsOf
         ...(hideWingsOfMars ? [] : [['droneMission', t(language, 'nav.droneMission')] as const]),
         ['settings', t(language, 'nav.settings')],
         ['faq', t(language, 'nav.faq')],
+        ['community', t(language, 'nav.community')],
         ...(developerMode ? [['developer', t(language, 'nav.developer')] as const] : []),
     ];
 }
