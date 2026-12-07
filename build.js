@@ -79,7 +79,7 @@ function writeManifest(target, dist) {
         manifest.background = { scripts: ['background.js'] };
         manifest.browser_specific_settings = {
             gecko: {
-                id: 'cor3-helper-v2@huoyan1231.github.com',
+                id: 'cor3-helper@huoyan1231.github.io',
                 strict_min_version: '121.0',
                 update_url: FIREFOX_UPDATE_URL,
                 data_collection_permissions: {

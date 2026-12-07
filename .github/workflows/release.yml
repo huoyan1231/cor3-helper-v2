@@ -81,7 +81,7 @@ jobs:
 
       - name: Verify Firefox manifest identity
         run: |
-          node -e "const m=require('./dist-firefox/manifest.json');if(m.version!==process.env.PKG_VERSION){console.error('version',m.version,'!=',process.env.PKG_VERSION);process.exit(1)}if(m.key){console.error('Firefox manifest must not contain Chrome key');process.exit(1)}if(m.browser_specific_settings?.gecko?.id!=='cor3-helper-v2@huoyan1231.github.com'){console.error('missing Gecko id');process.exit(1)}if(m.browser_specific_settings?.gecko?.update_url!=='https://github.com/huoyan1231/cor3-helper-v2/releases/latest/download/firefox-updates.json'){console.error('missing or invalid Firefox update_url');process.exit(1)}if(m.browser_specific_settings?.gecko?.data_collection_permissions?.required?.[0]!=='none'){console.error('data_collection_permissions must declare none');process.exit(1)}if(!Array.isArray(m.background?.scripts)||m.background.scripts[0]!=='background.js'){console.error('missing Firefox event-page background');process.exit(1)}if(m.side_panel||m.permissions?.includes('sidePanel')){console.error('Firefox manifest must not declare sidePanel');process.exit(1)}"
+          node -e "const m=require('./dist-firefox/manifest.json');if(m.version!==process.env.PKG_VERSION){console.error('version',m.version,'!=',process.env.PKG_VERSION);process.exit(1)}if(m.key){console.error('Firefox manifest must not contain Chrome key');process.exit(1)}if(m.browser_specific_settings?.gecko?.id!=='cor3-helper@huoyan1231.github.io'){console.error('missing Gecko id');process.exit(1)}if(m.browser_specific_settings?.gecko?.update_url!=='https://github.com/huoyan1231/cor3-helper-v2/releases/latest/download/firefox-updates.json'){console.error('missing or invalid Firefox update_url');process.exit(1)}if(m.browser_specific_settings?.gecko?.data_collection_permissions?.required?.[0]!=='none'){console.error('data_collection_permissions must declare none');process.exit(1)}if(!Array.isArray(m.background?.scripts)||m.background.scripts[0]!=='background.js'){console.error('missing Firefox event-page background');process.exit(1)}if(m.side_panel||m.permissions?.includes('sidePanel')){console.error('Firefox manifest must not declare sidePanel');process.exit(1)}"
 
       - name: Check Firefox AMO static warnings
         run: |
@@ -135,7 +135,7 @@ jobs:
           const fs = require('fs');
           const manifest = {
             addons: {
-              'cor3-helper-v2@huoyan1231.github.com': {
+              'cor3-helper@huoyan1231.github.io': {
                 updates: [
                   {
                     version: process.env.VERSION,
@@ -151,7 +151,7 @@ jobs:
           };
           fs.writeFileSync('firefox-updates.json', `${JSON.stringify(manifest, null, 2)}\n`);
           NODE
-          node -e "const m=require('./firefox-updates.json');const u=m.addons['cor3-helper-v2@huoyan1231.github.com'].updates[0];if(u.version!==process.env.VERSION||!u.update_link.startsWith('https://github.com/')||!/^sha256:[0-9a-f]{64}$/.test(u.update_hash)){console.error('invalid firefox update manifest');process.exit(1)}"
+          node -e "const m=require('./firefox-updates.json');const u=m.addons['cor3-helper@huoyan1231.github.io'].updates[0];if(u.version!==process.env.VERSION||!u.update_link.startsWith('https://github.com/')||!/^sha256:[0-9a-f]{64}$/.test(u.update_hash)){console.error('invalid firefox update manifest');process.exit(1)}"
 
       - name: Package Chrome ZIP
         run: |
