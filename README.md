@@ -51,7 +51,7 @@ npm run build:min
 
 ## Release
 
-Releases are tag-driven. GitHub Actions publishes `COR3 Helper <version>.zip` for Chrome only. The Firefox build is submitted to AMO for review with `web-ext sign --channel unlisted --approval-timeout 0`, so AMO review never blocks the release; no signed Firefox XPI or `firefox-updates.json` is attached to the GitHub Release, and the Firefox manifest does not declare `browser_specific_settings.gecko.update_url`. Install Firefox builds from AMO. Manual runs can enable `use_latest_commit` to build the latest selected branch commit while still publishing under the requested tag.
+Releases are tag-driven. GitHub Actions publishes `COR3 Helper <version>.zip` for Chrome only. The Firefox build is submitted to AMO for review with `web-ext sign --channel unlisted --approval-timeout 0`, so AMO review never blocks the release; no signed Firefox XPI or `firefox-updates.json` is attached to the GitHub Release, and the Firefox manifest does not declare `browser_specific_settings.gecko.update_url`. Install Firefox builds from AMO. Manual runs can enable `use_latest_commit` to build the latest selected branch commit while still publishing under the requested tag, or enable `skip_firefox_submit` to skip submitting the Firefox XPI to AMO entirely (push-tag releases always submit).
 
 ```bash
 npm run bump -- 2.1.0

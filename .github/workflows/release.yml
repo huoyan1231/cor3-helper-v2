@@ -4,7 +4,8 @@ name: Release
 #   git tag v2.2.0
 #   git push origin v2.2.0
 # Or trigger this workflow manually and provide the tag below. Manual runs can
-# optionally build from the latest selected branch commit instead of the tag commit.
+# optionally build from the latest selected branch commit instead of the tag commit,
+# and can skip submitting the Firefox XPI to AMO with skip_firefox_submit.
 # Requires repository secrets AMO_API_KEY and AMO_API_SECRET to submit the Firefox
 # build to AMO for review; AMO review does not block the release, which ships only
 # the Chrome ZIP.
@@ -19,6 +20,11 @@ on:
         type: string
       use_latest_commit:
         description: 'Manual runs only: build from the latest selected branch commit instead of the tag commit'
+        required: false
+        default: false
+        type: boolean
+      skip_firefox_submit:
+        description: 'Manual runs only: skip submitting the Firefox XPI to AMO for review'
         required: false
         default: false
         type: boolean
@@ -119,6 +125,7 @@ jobs:
           NODE
 
       - name: Submit Firefox XPI to AMO
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_firefox_submit) }}
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
