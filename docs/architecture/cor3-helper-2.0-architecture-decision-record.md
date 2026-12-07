@@ -1,6 +1,6 @@
 # cor3-helper 2.0 — Architecture Decision Record
 
-- **Status:** Accepted; implementation ongoing on `v2` (version `2.5.19`)
+- **Status:** Accepted; implementation ongoing on `v2` (version `2.5.20`)
 - **Date:** 2026-11-08
 - **Last status update:** 2026-12-07
 - **Current verification:** typecheck, lint, Vitest (164 files / 1375 tests) and build pass at this version (2026-12-07).
