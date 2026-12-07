@@ -3,7 +3,7 @@
 - **Status:** Accepted; implementation ongoing on `v2` (version `2.5.20`)
 - **Date:** 2026-11-08
 - **Last status update:** 2026-12-07
-- **Current verification:** typecheck, lint, Vitest (164 files / 1375 tests) and build pass at this version (2026-12-07).
+- **Current verification:** typecheck, lint, Vitest (167 files / 1412 tests) and build pass at this version (2026-12-07).
 - **Baseline:** `experimental` at `c7b69c7` (`v1.8.6-salta-exp.2`)
 - **Related audit:** [`cor3-helper-2.0-architecture-audit.md`](./cor3-helper-2.0-architecture-audit.md)
 - **Scope:** architecture, technology selection, security, repository strategy, UI, loadout data, release identity

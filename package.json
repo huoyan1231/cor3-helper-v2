@@ -5,7 +5,7 @@
     "description": "COR3 Helper 2.0 \u2014 Chrome extension for cor3.gg",
     "cor3Fork": {
         "releaseLabel": "huoyan1231",
-        "versionCode": 392
+        "versionCode": 393
     },
     "engines": {
         "node": ">=24"

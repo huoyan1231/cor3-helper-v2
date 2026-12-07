@@ -190,6 +190,7 @@ function LootList({ loot, idPrefix }: {
     readonly loot: readonly { readonly name: string; readonly quantity: number; readonly tier: string | null; readonly imageUrl: string | null }[] | undefined;
     readonly idPrefix: string;
 }) {
+    const tr = useT();
     if (!loot || loot.length === 0) return null;
     return (
         <div class="v2-expedition-history-loot">
@@ -198,7 +199,7 @@ function LootList({ loot, idPrefix }: {
                     {item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : null}
                     <span>{item.name}</span>
                     {item.quantity > 1 ? <strong>×{item.quantity}</strong> : null}
-                    {item.tier ? <span class={tierTagClass(item.tier)}>{item.tier}</span> : null}
+                    {item.tier ? <span class={`v2-tier ${tierTagClass(item.tier)}`}>{tr(item.tier)}</span> : null}
                 </span>
             ))}
         </div>
@@ -371,7 +372,9 @@ export function AutoExpeditionCard({
     );
     const mercProfile = MERC_EXPEDITION_PROFILES[mercMarketKey];
     const { active: activeExpeditions, completed: completedExpeditions, history: expeditionHistory } = partitionExpeditions(expeditions);
-    const autoDecisionEnabled = decisionMode === 'score' || (settings?.mercDecisionPolicy ?? 'off') !== 'off';
+    const decisionAutoSwitch = settings?.mercDecisionAutoEnabled ?? false;
+    const autoDecisionEnabled = decisionAutoSwitch
+        && (decisionMode === 'score' || (settings?.mercDecisionPolicy ?? 'off') !== 'off');
     const overviewDecision = expeditions?.decisions[0] ?? null;
     const overviewDecisionDeadline = overviewDecision?.deadline ? Date.parse(overviewDecision.deadline) : Number.NaN;
     const overviewDecisionAutoAt = autoDecisionEnabled
@@ -395,7 +398,7 @@ export function AutoExpeditionCard({
         resolvedAt: null,
         resolvedBy: null,
     } : null);
-    const decisionAutoSeconds = decisionView?.autoRespondAt != null
+    const decisionAutoSeconds = autoDecisionEnabled && decisionView?.autoRespondAt != null
         ? Math.max(0, Math.ceil((decisionView.autoRespondAt - now) / 1000))
         : null;
     const mercPolicy: DecisionPolicy = decisionView?.policy === 'veterans'
@@ -404,7 +407,7 @@ export function AutoExpeditionCard({
         || decisionView?.policy === 'off'
         ? decisionView.policy
         : 'off';
-    const mercAutoOption = decisionView && decisionView.resolvedAt === null
+    const mercAutoOption = autoDecisionEnabled && decisionView && decisionView.resolvedAt === null
         ? (decisionView.mode === 'score'
             ? chooseScoredDecisionOption(decisionView.options, decisionView.riskScore, {
                 loot: decisionView.lootWeight,
@@ -414,7 +417,10 @@ export function AutoExpeditionCard({
         : null;
     const droneEvent = drone?.event ?? null;
     const dronePolicy = (settings?.droneDecisionPolicy ?? 'off') as DroneDecisionPolicy;
-    const droneAutoOption = droneEvent
+    const droneDecisionAutoSwitch = settings?.droneDecisionAutoEnabled ?? false;
+    const droneAutoDecisionEnabled = droneDecisionAutoSwitch
+        && (droneDecisionMode === 'score' || dronePolicy !== 'off');
+    const droneAutoOption = droneAutoDecisionEnabled && droneEvent
         ? (droneDecisionMode === 'score'
             ? chooseScoredDroneEventOption(droneEvent, { loot: droneDecisionLoot, risk: droneDecisionRisk })
             : chooseDroneEventOption(droneEvent, dronePolicy))
@@ -836,6 +842,22 @@ export function AutoExpeditionCard({
                         open={mercDecisionOpen}
                         onToggle={() => updatePanelOpen('auto-expedition.merc.decision', !mercDecisionOpen)}
                     >
+                        <div class="v2-expedition-setting-row v2-expedition-row-flush">
+                            <div class="v2-expedition-inline">
+                                <strong>{tr('Auto-respond to in-mission decisions')}</strong>
+                                <InfoTip
+                                    title={tr('Independent in-mission decisions')}
+                                    label={tr('About the independent in-mission decision switch')}
+                                    text={tr('The switch controls automatic responses to mercenary decisions. It works even when Auto Expedition is disabled and still uses the selected decision mode and policy; set the policy to Off to keep manual control.')}
+                                />
+                            </div>
+                            <Switch
+                                checked={decisionAutoSwitch}
+                                disabled={settings?.helperMode === true}
+                                label={tr('Auto-respond to in-mission decisions')}
+                                onClick={() => void updateSettings({ mercDecisionAutoEnabled: !decisionAutoSwitch })}
+                            />
+                        </div>
                         <label class="v2-field">
                             <span>{tr('Decision mode')}</span>
                             <select
@@ -1205,6 +1227,22 @@ export function AutoExpeditionCard({
                         open={droneDecisionOpen}
                         onToggle={() => updatePanelOpen('auto-expedition.drone.decision', !droneDecisionOpen)}
                     >
+                        <div class="v2-expedition-setting-row v2-expedition-row-flush">
+                            <div class="v2-expedition-inline">
+                                <strong>{tr('Auto-respond to in-mission decisions')}</strong>
+                                <InfoTip
+                                    title={tr('Independent drone in-mission decisions')}
+                                    label={tr('About the independent drone decision switch')}
+                                    text={tr('The switch controls automatic responses to drone mission events. It works even when Auto Drone is disabled and still uses the selected decision mode and policy; set the policy to Off to keep manual control.')}
+                                />
+                            </div>
+                            <Switch
+                                checked={droneDecisionAutoSwitch}
+                                disabled={settings?.helperMode === true}
+                                label={tr('Auto-respond to in-mission decisions')}
+                                onClick={() => void updateSettings({ droneDecisionAutoEnabled: !droneDecisionAutoSwitch })}
+                            />
+                        </div>
                         <label class="v2-field">
                             <span>{tr('Decision mode')}</span>
                             <select

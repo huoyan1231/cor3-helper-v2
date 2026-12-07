@@ -26,10 +26,47 @@ function normalizeDroneOptions(value: unknown): unknown {
     return {};
 }
 
+function droneTierValue(value: unknown): string | null {
+    if (typeof value === 'string' && value.trim().length > 0) return value.trim();
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const entry = value as { name?: unknown; id?: unknown };
+        if (typeof entry.name === 'string' && entry.name.trim().length > 0) return entry.name.trim();
+        if (typeof entry.id === 'string' && entry.id.trim().length > 0) return entry.id.trim();
+    }
+    return null;
+}
+
+function droneImageValue(value: unknown): string | null {
+    return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+/**
+ * Real archived drone loot has appeared both as `{ tier }` and as an item
+ * nested one level deeper (for example `{ item: { itemConfig: { tier } } }`).
+ * Search only tier-like keys so the item name is never mistaken for a rarity.
+ */
+function findDroneTier(value: unknown, depth = 0): string | null {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || depth > 3) return null;
+    const entry = value as Record<string, unknown>;
+    for (const key of ['tier', 'rarity', 'tierName', 'tierId']) {
+        const found = droneTierValue(entry[key]);
+        if (found !== null) return found;
+    }
+    for (const key of ['item', 'itemConfig', 'details', 'config', 'metadata']) {
+        const found = findDroneTier(entry[key], depth + 1);
+        if (found !== null) return found;
+    }
+    return null;
+}
+
 function mapDroneLoot(raw: unknown): DroneLootItem[] {
-    if (!Array.isArray(raw)) return [];
+    const list = Array.isArray(raw)
+        ? raw
+        : raw && typeof raw === 'object' && Array.isArray((raw as { items?: unknown }).items)
+            ? (raw as { items: unknown[] }).items
+            : [];
     const items: DroneLootItem[] = [];
-    for (const entry of raw) {
+    for (const entry of list) {
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
         const slot = entry as Record<string, unknown>;
         const nested = slot.item && typeof slot.item === 'object' && !Array.isArray(slot.item)
@@ -44,8 +81,19 @@ function mapDroneLoot(raw: unknown): DroneLootItem[] {
         items.push({
             name,
             quantity: typeof nested.quantity === 'number' ? nested.quantity : typeof slot.quantity === 'number' ? slot.quantity : 1,
-            tier: typeof nested.tier === 'string' ? nested.tier : typeof slot.tier === 'string' ? slot.tier : null,
-            imageUrl: typeof nested.imageUrl === 'string' ? nested.imageUrl : typeof slot.imageUrl === 'string' ? slot.imageUrl : null,
+            tier: droneTierValue(nested.tier)
+                ?? droneTierValue(nested.rarity)
+                ?? droneTierValue(nested.tierName)
+                ?? droneTierValue(nested.tierId)
+                ?? droneTierValue(slot.tier)
+                ?? droneTierValue(slot.rarity)
+                ?? droneTierValue(slot.tierName)
+                ?? droneTierValue(slot.tierId)
+                ?? findDroneTier(slot),
+            imageUrl: droneImageValue(nested.imageUrl)
+                ?? droneImageValue((nested as { image?: unknown }).image)
+                ?? droneImageValue(slot.imageUrl)
+                ?? droneImageValue((slot as { image?: unknown }).image),
             isCollected: typeof slot.isCollected === 'boolean' ? slot.isCollected : typeof nested.isCollected === 'boolean' ? nested.isCollected : null,
             isDeleted: typeof slot.isDeleted === 'boolean' ? slot.isDeleted : typeof nested.isDeleted === 'boolean' ? nested.isDeleted : null,
         });
@@ -116,16 +164,23 @@ export function mapDroneState(optionsRaw: unknown, archivedRaw: unknown): DroneS
         activeMissionId,
         event,
         missions,
-        archived: (archived.success ? archived.data.items ?? [] : []).map((item) => ({
-            id: item.id ?? '',
-            name: item.name ?? item.missionName ?? item.mission?.name ?? item.id ?? 'Mission',
-            outcome: item.outcome ?? item.status ?? null,
-            locationName: item.locationName ?? item.location?.name ?? null,
-            finalRisk: item.finalRisk ?? null,
-            damageDealt: item.damageDealt ?? null,
-            completedAt: item.completedAt ?? item.endTime ?? item.startTime ?? null,
-            loot: mapDroneLoot(item.loot),
-        })),
+        archived: (archived.success ? archived.data.items ?? [] : []).map((item) => {
+            const raw = item as Record<string, unknown>;
+            // The game has used `loot`, `containerData` and `container` for
+            // archived rewards across builds. Accept all of them so the
+            // history never drops the tier-bearing item payloads.
+            const loot = raw.loot ?? raw.containerData ?? raw.container ?? raw.rewards ?? raw.items;
+            return {
+                id: item.id ?? '',
+                name: item.name ?? item.missionName ?? item.mission?.name ?? item.id ?? 'Mission',
+                outcome: item.outcome ?? item.status ?? null,
+                locationName: item.locationName ?? item.location?.name ?? null,
+                finalRisk: item.finalRisk ?? null,
+                damageDealt: item.damageDealt ?? null,
+                completedAt: item.completedAt ?? item.endTime ?? item.startTime ?? null,
+                loot: mapDroneLoot(loot),
+            };
+        }),
     };
 }
 

@@ -66,6 +66,17 @@ window.addEventListener('message', (event) => {
             // The content script may outlive an extension reload.
         }
     }
+    if (data?.type === 'V2_MINIGAME_TRACE' && typeof data.message === 'string') {
+        try {
+            sendToBackground({
+                type: 'V2_MINIGAME_TRACE',
+                message: data.message,
+                ...(data.data !== undefined ? { data: data.data } : {}),
+            });
+        } catch {
+            // The content script may outlive an extension reload.
+        }
+    }
     if (data?.type === 'V2_EXPEDITION_DECISIONS' && Array.isArray(data.decisions)) {
         try {
             sendToBackground({ type: 'V2_EXPEDITION_DECISIONS', decisions: data.decisions });
@@ -410,12 +421,16 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
     }
     if (type === 'V2_SOLVE_MINIGAME') {
         const timeoutMs = (message as { timeoutMs?: unknown }).timeoutMs;
-        void game.request('game.solveMinigame', timeoutMs === undefined ? {} : { timeoutMs }, z.unknown(), 190000).then((result) => {
+        // Scope the cancel to this request. A bare page-level cancel would also
+        // abort a run that started after this one timed out.
+        const requestId = crypto.randomUUID();
+        const payload = timeoutMs === undefined ? { requestId } : { requestId, timeoutMs };
+        void game.request('game.solveMinigame', payload, z.unknown(), 190000).then((result) => {
             if (!result.ok) {
                 // The main-world solver may still be running after a bridge
-                // timeout. Release its active session so the next job is not
+                // timeout. Release its session so the next job is not
                 // rejected with "another minigame run is already active".
-                void game.request('game.cancelMinigame', {}, z.unknown(), 10000);
+                void game.request('game.cancelMinigame', { requestId }, z.unknown(), 10000);
             }
             sendResponse(result);
         });

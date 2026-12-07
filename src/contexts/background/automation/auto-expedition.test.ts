@@ -14,6 +14,7 @@ import { AUTO_EXPEDITION_CREDIT_WAIT_REASON, AUTO_EXPEDITION_LEASE_RETRY_MS } fr
 const homeMarketId = jobMarketByKey('home')!.marketId;
 const darkMarketId = jobMarketByKey('dark')!.marketId;
 const NOW = 1_000;
+const DECISION_NOW = 1_000_000;
 
 function harness(overrides: { readonly settings?: Partial<SettingsV1> } = {}) {
     const settings: SettingsV1 = {
@@ -90,6 +91,53 @@ async function seedWait(state: AutomationStateStore, waitReason: string = AUTO_E
             last: { at: NOW, decisions: 0, launched: false, error: 'Credits 1,000 below threshold 5,000' },
         },
     });
+}
+
+function settings(enabled = true, patch: Record<string, unknown> = {}) {
+    return {
+        ...settingsV1Schema.parse({}),
+        helperMode: false,
+        autoExpeditionEnabled: enabled,
+        ...patch,
+    };
+}
+
+function logger() {
+    return {
+        debug: () => undefined,
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+    };
+}
+
+function makeCoordinator(
+    enabled = true,
+    patch: Record<string, unknown> = {},
+    service: Record<string, unknown> = {},
+    now = NOW,
+) {
+    const state = new AutomationStateStore(new MemoryStorageArea(), () => now);
+    const alarms: Array<{ alarm: string; when?: number }> = [];
+    const deps = {
+        settings: {
+            get: async () => settings(enabled, patch),
+            update: async (next: object) => ({ ...settings(enabled, patch), ...next }),
+        },
+        scheduler: {
+            create: (alarm: string, timing: { when?: number }) => {
+                alarms.push({ alarm, ...(timing.when !== undefined ? { when: timing.when } : {}) });
+            },
+            clear: async () => undefined,
+            get: async () => null,
+        },
+        logger: logger(),
+        clock: { now: () => now },
+        events: { publish: () => undefined },
+        state,
+        service,
+    } as unknown as AutoExpeditionDeps;
+    return { coordinator: new AutoExpeditionCoordinator(deps), alarms, state };
 }
 
 describe('expeditionConnectionError', () => {
@@ -174,58 +222,38 @@ describe('AutoExpeditionCoordinator credit-refresh recheck', () => {
     });
 });
 
-const DECISION_NOW = 1_000_000;
-
-function decisionSettings(enabled = true) {
-    return {
-        ...settingsV1Schema.parse({}),
-        helperMode: false,
-        autoExpeditionEnabled: enabled,
-    };
-}
-
-function makeDecisionCoordinator(enabled = true) {
-    const state = new AutomationStateStore(new MemoryStorageArea(), () => DECISION_NOW);
-    const alarms: Array<{ alarm: string; when?: number }> = [];
-    const deps = {
-        settings: {
-            get: async () => decisionSettings(enabled),
-            update: async (patch: object) => ({ ...decisionSettings(enabled), ...patch }),
-        },
-        scheduler: {
-            create: (alarm: string, timing: { when?: number }) => {
-                alarms.push({ alarm, ...(timing.when !== undefined ? { when: timing.when } : {}) });
-            },
-            clear: async () => undefined,
-            get: async () => null,
-        },
-        logger: { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined },
-        clock: { now: () => DECISION_NOW },
-        events: { publish: () => undefined },
-        state,
-    } as unknown as AutoExpeditionDeps;
-    return { coordinator: new AutoExpeditionCoordinator(deps), alarms, state };
-}
-
 describe('AutoExpeditionCoordinator decision nudge', () => {
     it('runs a forced check when a decision is seen', async () => {
-        const { coordinator, alarms } = makeDecisionCoordinator();
+        const { coordinator, alarms } = makeCoordinator(true, { mercDecisionAutoEnabled: true, mercDecisionPolicy: 'loot' });
         const run = vi.spyOn(coordinator, 'run').mockResolvedValue(undefined);
         await coordinator.onDecisionsSeen([{ id: 'm1', expeditionId: 'e1' }]);
         expect(run).toHaveBeenCalledWith({ force: true });
         expect(alarms).toEqual([]);
     });
 
-    it('does nothing while Auto Expedition is disabled', async () => {
-        const { coordinator, alarms } = makeDecisionCoordinator(false);
+    it('does nothing while Auto Expedition is disabled and the switch is off', async () => {
+        const { coordinator, alarms } = makeCoordinator(false, {
+            mercDecisionAutoEnabled: false,
+            mercDecisionPolicy: 'loot',
+        });
         const run = vi.spyOn(coordinator, 'run').mockResolvedValue(undefined);
         await coordinator.onDecisionsSeen([{ id: 'm1', expeditionId: 'e1' }]);
         expect(run).not.toHaveBeenCalled();
         expect(alarms).toEqual([]);
     });
 
+    it('still nudges decisions when Auto Expedition is off but the switch is on', async () => {
+        const { coordinator } = makeCoordinator(false, {
+            mercDecisionAutoEnabled: true,
+            mercDecisionPolicy: 'loot',
+        });
+        const run = vi.spyOn(coordinator, 'run').mockResolvedValue(undefined);
+        await coordinator.onDecisionsSeen([{ id: 'm1', expeditionId: 'e1' }]);
+        expect(run).toHaveBeenCalledWith({ force: true });
+    });
+
     it('deduplicates repeated polls of the same decision', async () => {
-        const { coordinator } = makeDecisionCoordinator();
+        const { coordinator } = makeCoordinator(true, { mercDecisionAutoEnabled: true, mercDecisionPolicy: 'loot' });
         const run = vi.spyOn(coordinator, 'run').mockResolvedValue(undefined);
         await coordinator.onDecisionsSeen([{ id: 'm1', expeditionId: 'e1' }]);
         await coordinator.onDecisionsSeen([{ id: 'm1', expeditionId: 'e1' }]);
@@ -233,7 +261,12 @@ describe('AutoExpeditionCoordinator decision nudge', () => {
     });
 
     it('honours the manual-response window already stored for the decision', async () => {
-        const { coordinator, alarms, state } = makeDecisionCoordinator();
+        const { coordinator, alarms, state } = makeCoordinator(
+            true,
+            { mercDecisionAutoEnabled: true, mercDecisionPolicy: 'loot' },
+            {},
+            DECISION_NOW,
+        );
         await state.set('auto-expedition', {
             payload: {
                 decision: {
@@ -252,9 +285,29 @@ describe('AutoExpeditionCoordinator decision nudge', () => {
     });
 });
 
+describe('AutoExpeditionCoordinator decision-only cycle', () => {
+    it('polls decisions when Auto Expedition is off and the switch is on', async () => {
+        const { coordinator, alarms, state } = makeCoordinator(false, {
+            mercDecisionAutoEnabled: true,
+            mercDecisionPolicy: 'loot',
+        }, {
+            overview: async () => ({
+                ok: true as const,
+                value: { decisions: [], active: [], archived: [], mercenaries: [], locations: [] },
+            }),
+        });
+        await coordinator.run();
+        expect(alarms).toContainEqual({ alarm: AUTO_EXPEDITION_RETRY_ALARM, when: NOW + 60_000 });
+        expect((await state.get('auto-expedition')).payload.last).toMatchObject({
+            launched: false,
+            message: 'No pending in-mission decisions',
+        });
+    });
+});
+
 describe('AutoExpeditionCoordinator stale lease', () => {
     it('releases a lease left by a previous worker', async () => {
-        const { coordinator, state } = makeDecisionCoordinator();
+        const { coordinator, state } = makeCoordinator();
         await state.acquireLease('auto-expedition', 'old-worker', 10 * 60_000);
         await coordinator.releaseLeakedLease();
         expect((await state.get('auto-expedition')).leaseOwner).toBeNull();

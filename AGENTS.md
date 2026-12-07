@@ -151,6 +151,13 @@ Upstream `v2` merge (2026-12-04, through v2.0.17):
 - Expedition classification adopts `isExpeditionLive()`, the broader terminal-status hints, archive promotion guard, no re-add of archived rows in the cycle and `activeStatuses` diagnostics. Fork invariants stay authoritative: `isExpeditionPastEnd()`, settled-row hiding, ready-but-unopened slot occupancy, terminal payout not blocking, `waitReason: 'credits'/'active'`, and 30-second lease retries. `occupiesExpeditionSlot()` must use `isExpeditionSettled()` so an absent `containerOpenedAt` still occupies the slot.
 - Minigame priority adopts bridge solver preemption of the background `auto` session. Fork invariants stay authoritative: ICE Wall two-minute window, `autoIceWallEnabled`, 20-minute abandon lock and `waitForMinigameClose()`. Feature-inventory Parts 118-119 record the upstream v2.0.17 work renumbered from upstream Parts 101-102.
 
+Upstream `v2` merge (2026-12-07, through v2.0.18 / v2.1.0):
+
+- Fork identity remains authoritative: `version: 2.5.20`, `releaseLabel: huoyan1231`, `cor3Fork.versionCode` and `bump.mjs`. Upstream's `build` / `bump:build` identity and separate build counter are not adopted; this merge commit increments `versionCode` by one.
+- Adopt upstream's FAQ page (`nav.faq`, `docs/faq.md`, `src/ui/faq-content.ts`, `FaqPage`) and navigable overflow arrows. `WORKSPACE_PAGES` includes `faq`, and `popup.css` keeps the scroll container/arrow styles; fork `autoRefresh` and settings-driven `droneMission` visibility stay in the same nav order.
+- Adopt independent `mercDecisionAutoEnabled` / `droneDecisionAutoEnabled` settings, Terminal Hack solver bound, minigame trace/stuck notices and helper-mode snapshot/restore. Fork invariants stay authoritative: repair-payment failures never switch auto repair or Auto Drone off, helper-mode hard lock, credit/active waits, 30-second lease retry, settled/endsAt guards and automation switches disabled only by local toggle work.
+- Upstream's 35-second market/loadout page commands require outer bridge timeouts too: `V2_FETCH_MARKET`, `V2_REQUEST_MARKET_JOBS`, `V2_MARKET_OPTIONS` and `V2_LOADOUT_GET` use 40 seconds; `V2_DRONE_BUILD_REFRESH` uses 20 seconds. Do not let any command with page-side work over 15 seconds fall back to the default timeout.
+
 Auto Daily unrendered-page recovery:
 
 - `AutoDailyCoordinator.runExclusive()` persists `phase: 'running'` with a `nextActionAt` fallback alarm before entering the page bridge, wraps the queued run in a 150-second watchdog and always calls `scheduleNext()` afterwards. `scheduleNext()` persists its computed `nextActionAt`; do not keep the next run only in memory.

@@ -95,6 +95,8 @@ describe('resolveTabMessageTimeout', () => {
         expect(resolveTabMessageTimeout({ type: 'V2_SOLVE_MINIGAME', timeoutMs: 180_000 })).toBe(200_000);
         expect(resolveTabMessageTimeout({ type: 'V2_HACK_START', serverId: 's1' })).toBe(40_000);
         expect(resolveTabMessageTimeout({ type: 'V2_JOB_ACTION', kind: 'x', payload: {} })).toBe(23_000);
+        expect(resolveTabMessageTimeout({ type: 'V2_FETCH_MARKET' })).toBe(40_000);
+        expect(resolveTabMessageTimeout({ type: 'V2_MARKET_OPTIONS' })).toBe(40_000);
     });
 
     it('honors an explicit transport override', () => {

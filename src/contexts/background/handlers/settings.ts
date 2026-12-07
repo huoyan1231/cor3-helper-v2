@@ -5,6 +5,8 @@ import type { CoreRuntime } from '../composition/core.js';
 import type { AutomationRuntime } from '../composition/automation.js';
 import { AUTO_DRONE_ALARM, AUTO_DRONE_RETRY_ALARM, AUTO_EXPEDITION_ALARM, AUTO_EXPEDITION_RETRY_ALARM, AUTO_MAIL_ALARM, AUTO_REFRESH_ALARM } from '../automation/alarm-ids.js';
 import { hasEnabledAutomation } from '../automation/enabled.js';
+import { mercDecisionAutoActive } from '../../../application/expeditions/decision-settings.js';
+import { droneDecisionAutoActive } from '../../../application/drone/decision-settings.js';
 import { alarmRoutes } from '../alarms.js';
 
 export interface SettingsHandlerDeps {
@@ -38,7 +40,9 @@ async function applySettingsPatch(deps: SettingsHandlerDeps, patch: SettingsPatc
                 autoIceWallEnabled: current.autoIceWallEnabled,
                 autoSimpleDecryptEnabled: current.autoSimpleDecryptEnabled,
                 autoDroneEnabled: current.autoDroneEnabled,
+                droneDecisionAutoEnabled: current.droneDecisionAutoEnabled,
                 autoExpeditionEnabled: current.autoExpeditionEnabled,
+                mercDecisionAutoEnabled: current.mercDecisionAutoEnabled,
                 autoStashRenewEnabled: current.autoStashRenewEnabled,
                 mailAutoClaimEnabled: current.mailAutoClaimEnabled,
                 dailyHackEnabled: current.dailyHackEnabled,
@@ -53,7 +57,9 @@ async function applySettingsPatch(deps: SettingsHandlerDeps, patch: SettingsPatc
             autoFinishEnabled: false,
             autoDismissFailedJobsEnabled: false,
             autoDroneEnabled: false,
+            droneDecisionAutoEnabled: false,
             autoExpeditionEnabled: false,
+            mercDecisionAutoEnabled: false,
             autoStashRenewEnabled: false,
             dailyHackEnabled: false,
             mailAutoClaimEnabled: false,
@@ -122,7 +128,9 @@ async function applySettingsPatch(deps: SettingsHandlerDeps, patch: SettingsPatc
             autoJobs: next.autoJobsEnabled,
             autoFinish: next.autoFinishEnabled,
             autoDrone: next.autoDroneEnabled,
+            droneDecisionAuto: next.droneDecisionAutoEnabled,
             autoExpedition: next.autoExpeditionEnabled,
+            mercDecisionAuto: next.mercDecisionAutoEnabled,
             autoStashRenew: next.autoStashRenewEnabled,
             autoMail: next.mailAutoClaimEnabled,
             autoDaily: next.dailyHackEnabled,
@@ -143,11 +151,38 @@ async function applySettingsPatch(deps: SettingsHandlerDeps, patch: SettingsPatc
     } else if (effective.autoStashRenewEnabled === true && !next.helperMode) {
         void automation.stashRenew.run();
     }
+    const decisionSettingsChanged = 'mercDecisionAutoEnabled' in effective
+        || 'mercDecisionPolicy' in effective
+        || 'mercDecisionMode' in effective
+        || 'autoExpeditionEnabled' in effective
+        || 'helperMode' in effective;
+    if (decisionSettingsChanged) {
+        if (!next.autoExpeditionEnabled && (!mercDecisionAutoActive(next) || next.helperMode)) {
+            await automation.scheduler.clear(AUTO_EXPEDITION_RETRY_ALARM);
+        } else if (!next.helperMode && !next.autoExpeditionEnabled && mercDecisionAutoActive(next)) {
+            void automation.expedition.run({ force: true });
+        } else if (!next.helperMode && next.autoExpeditionEnabled && mercDecisionAutoActive(next)) {
+            // Pick up a decision that may already be waiting.
+            void automation.expedition.run({ force: true });
+        }
+    }
     if (effective.autoDroneEnabled === false) {
         await Promise.all([
             automation.scheduler.clear(AUTO_DRONE_ALARM),
             automation.scheduler.clear(AUTO_DRONE_RETRY_ALARM),
         ]);
+    }
+    const droneDecisionChanged = 'droneDecisionAutoEnabled' in effective
+        || 'droneDecisionPolicy' in effective
+        || 'droneDecisionMode' in effective
+        || 'autoDroneEnabled' in effective
+        || 'helperMode' in effective;
+    if (droneDecisionChanged) {
+        if (!next.autoDroneEnabled && (!droneDecisionAutoActive(next) || next.helperMode)) {
+            await automation.scheduler.clear(AUTO_DRONE_RETRY_ALARM);
+        } else if (!next.helperMode && droneDecisionAutoActive(next)) {
+            void automation.drone.run();
+        }
     }
     return ok(next);
 }
@@ -180,7 +215,9 @@ export function registerSettingsHandlers(server: CoreRuntime['server'], deps: Se
                 autoJobsEnabled: false,
                 autoFinishEnabled: false,
                 autoDroneEnabled: false,
+                droneDecisionAutoEnabled: false,
                 autoExpeditionEnabled: false,
+                mercDecisionAutoEnabled: false,
                 autoStashRenewEnabled: false,
                 dailyHackEnabled: false,
                 mailAutoClaimEnabled: false,

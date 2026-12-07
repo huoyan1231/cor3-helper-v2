@@ -41,6 +41,9 @@ const EN = {
     'nav.autoRefresh': 'Auto Refresh',
     'nav.settings': 'Settings',
     'nav.developer': 'Developer',
+    'nav.faq': 'FAQ',
+    'nav.scrollLeft': 'Scroll navigation left',
+    'nav.scrollRight': 'Scroll navigation right',
 
     'settings.title': 'Settings',
     'settings.basic.title': 'Basic settings',
@@ -258,6 +261,9 @@ const ZH: Dictionary = {
     'nav.autoRefresh': '自动刷新',
     'nav.settings': '设置',
     'nav.developer': '开发者',
+    'nav.faq': '常见问题',
+    'nav.scrollLeft': '向左滚动导航',
+    'nav.scrollRight': '向右滚动导航',
 
     'settings.title': '设置',
     'settings.basic.title': '基本设置',
