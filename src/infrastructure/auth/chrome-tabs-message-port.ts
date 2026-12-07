@@ -12,6 +12,49 @@ const GAME_TAB_URLS = ['https://cor3.gg/*', 'https://os.cor3.gg/*'] as const;
 const GAME_TAB_HOSTS = new Set<string>(['cor3.gg', 'os.cor3.gg']);
 export const DEFAULT_TAB_MESSAGE_TIMEOUT_MS = 15_000;
 
+/**
+ * The content script has its own per-command game-bridge timeouts. The outer
+ * chrome.tabs.sendMessage timer must outlive them, otherwise a long-running
+ * command (minigame solve, hack start, daily solve) is cut off exactly when
+ * the page-side work is still in progress.
+ */
+const TAB_COMMAND_TIMEOUT_MS: Readonly<Record<string, number>> = {
+    V2_AUTH_EXECUTE: 25_000,
+    V2_DAILY_OPS_GET: 25_000,
+    V2_DAILY_REWARDS_GET: 25_000,
+    V2_DAILY_HACK: 145_000,
+    V2_DAILY_HACK_CANCEL: 25_000,
+    V2_MAIL_GET: 25_000,
+    V2_MAIL_CLAIM_ALL: 25_000,
+    V2_MAIL_CLAIM_ITEM: 25_000,
+    V2_STASH_GET: 25_000,
+    V2_STASH_SELL: 20_000,
+    V2_STASH_MOVE: 20_000,
+    V2_SPECIALISTS_GET: 25_000,
+    V2_SPECIALISTS_PURCHASE: 25_000,
+    V2_EXPEDITION_ACTION: 30_000,
+    V2_DRONE_ACTION: 30_000,
+    V2_SET_ENDPOINT: 20_000,
+    V2_HACK_START: 40_000,
+    V2_SOLVE_MINIGAME: 200_000,
+    V2_WAIT_MINIGAME_CLOSE: 190_000,
+    V2_VALUABLE_ACTION: 50_000,
+    V2_JOB_ACTION: 23_000,
+    V2_JOB_TAKE: 23_000,
+    V2_JOB_COMPLETE: 23_000,
+    V2_JOB_DISMISS: 23_000,
+};
+
+export function resolveTabMessageTimeout(message: unknown, timeoutMs?: number): number {
+    if (timeoutMs !== undefined) return timeoutMs;
+    const type = message && typeof message === 'object'
+        ? (message as { type?: unknown }).type
+        : undefined;
+    return typeof type === 'string'
+        ? TAB_COMMAND_TIMEOUT_MS[type] ?? DEFAULT_TAB_MESSAGE_TIMEOUT_MS
+        : DEFAULT_TAB_MESSAGE_TIMEOUT_MS;
+}
+
 function isGameTabUrl(url: string | undefined): boolean {
     if (typeof url !== 'string' || url.length === 0) return false;
     try {
@@ -51,15 +94,16 @@ export class ChromeTabsMessagePort implements TabMessagePort {
         });
     }
 
-    send(tabId: number, message: unknown, timeoutMs = DEFAULT_TAB_MESSAGE_TIMEOUT_MS): Promise<unknown> {
+    send(tabId: number, message: unknown, timeoutMs?: number): Promise<unknown> {
+        const timeout = resolveTabMessageTimeout(message, timeoutMs);
         return new Promise((resolve, reject) => {
             const envelope = encodeTabRequest(message) ?? message;
             let settled = false;
             const timer = setTimeout(() => {
                 if (settled) return;
                 settled = true;
-                reject(new Error(`Tab message timed out after ${timeoutMs}ms`));
-            }, timeoutMs);
+                reject(new Error(`Tab message timed out after ${timeout}ms`));
+            }, timeout);
             chrome.tabs.sendMessage(tabId, envelope, (response: unknown) => {
                 if (settled) return;
                 settled = true;

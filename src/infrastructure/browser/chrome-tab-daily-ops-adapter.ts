@@ -2,7 +2,7 @@ import type { GameError } from '../../application/game/ports.js';
 import { err, ok, type Result } from '../../kernel/result.js';
 import type { TabMessagePort } from '../auth/chrome-tab-auth-adapter.js';
 
-const DAILY_STATUS_TIMEOUT_MS = 20_000;
+const DAILY_STATUS_TIMEOUT_MS = 25_000;
 const DAILY_HACK_TIMEOUT_MS = 145_000;
 
 export class ChromeTabDailyOpsAdapter {

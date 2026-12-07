@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChromeTabsMessagePort } from './chrome-tabs-message-port.js';
+import { ChromeTabsMessagePort, DEFAULT_TAB_MESSAGE_TIMEOUT_MS, resolveTabMessageTimeout } from './chrome-tabs-message-port.js';
 
 interface FakeTab {
     readonly id: number;
@@ -16,6 +16,7 @@ function stubTabs(tabs: readonly FakeTab[]): void {
 }
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
 });
 
@@ -83,6 +84,24 @@ describe('ChromeTabsMessagePort.findCor3Tab', () => {
     });
 });
 
+describe('resolveTabMessageTimeout', () => {
+    it('keeps short commands on the default timeout', () => {
+        expect(resolveTabMessageTimeout({ type: 'V2_TEST' })).toBe(DEFAULT_TAB_MESSAGE_TIMEOUT_MS);
+        expect(resolveTabMessageTimeout({ type: 'V2_MINIGAME_STATE' })).toBe(DEFAULT_TAB_MESSAGE_TIMEOUT_MS);
+        expect(resolveTabMessageTimeout(null)).toBe(DEFAULT_TAB_MESSAGE_TIMEOUT_MS);
+    });
+
+    it('uses page-side command timeouts for long-running work', () => {
+        expect(resolveTabMessageTimeout({ type: 'V2_SOLVE_MINIGAME', timeoutMs: 180_000 })).toBe(200_000);
+        expect(resolveTabMessageTimeout({ type: 'V2_HACK_START', serverId: 's1' })).toBe(40_000);
+        expect(resolveTabMessageTimeout({ type: 'V2_JOB_ACTION', kind: 'x', payload: {} })).toBe(23_000);
+    });
+
+    it('honors an explicit transport override', () => {
+        expect(resolveTabMessageTimeout({ type: 'V2_SOLVE_MINIGAME' }, 10)).toBe(10);
+    });
+});
+
 describe('ChromeTabsMessagePort.send', () => {
     it('rejects when a game tab never answers', async () => {
         vi.stubGlobal('chrome', {
@@ -93,5 +112,26 @@ describe('ChromeTabsMessagePort.send', () => {
         const port = new ChromeTabsMessagePort();
 
         await expect(port.send(1, { type: 'V2_TEST' }, 10)).rejects.toThrow(/timed out after 10ms/);
+    });
+
+    it('does not cut off a minigame solve at the default 15s timeout', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('chrome', {
+            tabs: {
+                sendMessage: (_tabId: number, _message: unknown) => undefined,
+            },
+        });
+        const port = new ChromeTabsMessagePort();
+        let error: unknown = null;
+        const pending = port.send(1, { type: 'V2_SOLVE_MINIGAME', timeoutMs: 180_000 })
+            .then(() => undefined, (reason: unknown) => { error = reason; });
+
+        await vi.advanceTimersByTimeAsync(DEFAULT_TAB_MESSAGE_TIMEOUT_MS);
+        expect(error).toBeNull();
+
+        await vi.advanceTimersByTimeAsync(200_000 - DEFAULT_TAB_MESSAGE_TIMEOUT_MS);
+        await pending;
+        expect(error).toBeInstanceOf(Error);
+        expect(String((error as Error).message)).toMatch(/timed out after 200000ms/);
     });
 });

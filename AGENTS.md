@@ -154,7 +154,7 @@ Upstream `v2` merge (2026-12-04, through v2.0.17):
 Auto Daily unrendered-page recovery:
 
 - `AutoDailyCoordinator.runExclusive()` persists `phase: 'running'` with a `nextActionAt` fallback alarm before entering the page bridge, wraps the queued run in a 150-second watchdog and always calls `scheduleNext()` afterwards. `scheduleNext()` persists its computed `nextActionAt`; do not keep the next run only in memory.
-- `ChromeTabsMessagePort.send()` has a per-message timeout: 15s default, 20s daily status, 145s daily solve. A frozen renderer must reject instead of leaving the background awaiting a `sendMessage` callback forever.
+- `ChromeTabsMessagePort.send()` has a per-message timeout: 15s default, 25s daily status, 145s daily solve, 200s minigame solve and 40s hack start. Long-running commands use command-specific outer timeouts that outlive the content script's own `game.request()` timeout; a frozen renderer still rejects instead of leaving the background awaiting a `sendMessage` callback forever. Never fall back to the 15s default for a command whose page-side work can exceed 15s.
 - Game readiness and content-script `visibilitychange` call `recheckAfterReadiness()` (debounced 10s) so a page that becomes rendered again gets a prompt daily retry, matching v1's visibility/focus recovery.
 - `daily-solver.isVisible()` checks CSS display/visibility only; do not require `getClientRects().length > 0`, because a throttled/not-yet-laid-out page can still dispatch clicks and produce DOM.
 

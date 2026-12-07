@@ -29,4 +29,17 @@ describe('ChromeTabMinigameAdapter', () => {
         expect(await adapter.cancel()).toEqual({ ok: true, value: undefined });
         expect(sent).toEqual([{ type: 'V2_CANCEL_MINIGAME' }]);
     });
+
+    it('passes a matching outer timeout when waiting for minigame close', async () => {
+        const sent: Array<{ message: unknown; timeoutMs: number | undefined }> = [];
+        const adapter = new ChromeTabMinigameAdapter({
+            findCor3Tab: async () => 1,
+            send: async (_tab, message, timeoutMs) => {
+                sent.push({ message, timeoutMs });
+                return { ok: true, value: true };
+            },
+        });
+        expect(await adapter.waitForClose(30_000)).toEqual({ ok: true, value: true });
+        expect(sent).toEqual([{ message: { type: 'V2_WAIT_MINIGAME_CLOSE', timeoutMs: 30_000 }, timeoutMs: 40_000 }]);
+    });
 });
