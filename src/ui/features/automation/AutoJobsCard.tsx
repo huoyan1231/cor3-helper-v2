@@ -9,6 +9,7 @@ import { JobMarketList, type JobMarketView } from '../../components/JobMarketLis
 import { formatAge, formatRemaining } from '../../format.js';
 import { formatTime } from '../../../kernel/time-format.js';
 import { countCompletionRecords } from '../../app/view-models/job-report.js';
+import { isAutoJobsSwitchDisabled } from '../../app/view-models/automation-status.js';
 import { useT, type TranslateSource } from '../../i18n-context.js';
 
 export interface AutoJobsReportRow {
@@ -149,7 +150,10 @@ export function AutoJobsCard(props: AutoJobsCardProps) {
                 expanded={panelOpen['auto-jobs'] ?? false}
                 onOpenChange={(open) => updatePanelOpen('auto-jobs', open)}
                 persistentSwitch
-                busy={autoJobsBusy || (autoJobs?.running ?? false)}
+                busy={isAutoJobsSwitchDisabled({
+                    localBusy: autoJobsBusy,
+                    backgroundRunning: autoJobs?.running ?? false,
+                })}
                 onEnable={() => void toggleAutoJobs()}
                 onDisable={() => void toggleAutoJobs()}
             >

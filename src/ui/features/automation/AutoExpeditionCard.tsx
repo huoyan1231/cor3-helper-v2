@@ -21,6 +21,7 @@ import { MysteryEggBanner } from '../../components/MysteryEggBanner.js';
 import { RefreshButton } from '../../components/RefreshButton.js';
 import { formatRemaining } from '../../format.js';
 import { formatDateTime } from '../../../kernel/time-format.js';
+import { isAutoDroneSwitchDisabled } from '../../app/view-models/automation-status.js';
 import { useT, type TranslateSource } from '../../i18n-context.js';
 
 export interface AutoExpeditionCardProps {
@@ -32,6 +33,7 @@ export interface AutoExpeditionCardProps {
     readonly mercBusy: boolean;
     readonly mercLoading: boolean;
     readonly droneBusy: boolean;
+    readonly autoDroneToggleBusy: boolean;
     readonly expanded: boolean;
     readonly onOpenChange: (open: boolean) => void;
     readonly panelOpen: Readonly<Record<string, boolean>>;
@@ -285,6 +287,7 @@ export function AutoExpeditionCard({
     mercBusy,
     mercLoading,
     droneBusy,
+    autoDroneToggleBusy,
     expanded,
     onOpenChange,
     panelOpen,
@@ -1123,7 +1126,11 @@ export function AutoExpeditionCard({
                             </div>
                             <Switch
                                 checked={droneStatus?.enabled ?? settings?.autoDroneEnabled ?? false}
-                                disabled={droneBusy || droneStatus?.running}
+                                disabled={isAutoDroneSwitchDisabled({
+                                    localBusy: autoDroneToggleBusy,
+                                    backgroundRunning: droneStatus?.running ?? false,
+                                    viewBusy: droneBusy,
+                                })}
                                 label={tr('Auto start drone expedition')}
                                 onClick={() => void setDroneSwitch()}
                             />

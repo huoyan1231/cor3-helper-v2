@@ -36,3 +36,22 @@ export function hasOverviewTimerData(input: {
     return Boolean(input.daily?.nextTaskTime)
         || Boolean(input.networkDiag?.maintenance.length);
 }
+
+export interface AutomationSwitchBusyState {
+    readonly localBusy: boolean;
+    readonly backgroundRunning?: boolean | undefined;
+    readonly viewBusy?: boolean | undefined;
+}
+
+/**
+ * Automation switches only change settings. A running background cycle can be
+ * cancelled through the same bridge command, so it must never lock the UI.
+ */
+export function isAutoJobsSwitchDisabled(input: AutomationSwitchBusyState): boolean {
+    return input.localBusy;
+}
+
+/** Drone view refresh and background runs are independent of the switch request. */
+export function isAutoDroneSwitchDisabled(input: AutomationSwitchBusyState): boolean {
+    return input.localBusy;
+}

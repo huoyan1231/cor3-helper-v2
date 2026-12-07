@@ -20,6 +20,7 @@ export interface DroneDeps {
 export interface DroneStatus {
     readonly drone: DroneState | null;
     readonly droneBusy: boolean;
+    readonly autoDroneToggleBusy: boolean;
     readonly autoDrone: AutoDroneStatus | null;
     readonly loadDrone: () => Promise<DroneState | null>;
     readonly autoRunDrone: () => Promise<void>;
@@ -32,6 +33,7 @@ export function useDrone(portal: PopupPortal, deps: DroneDeps): DroneStatus {
     const { activePage, expeditionPanelOpen, reloadSettings } = deps;
     const [drone, setDrone] = useState<DroneState | null>(null);
     const [droneBusy, setDroneBusy] = useState(false);
+    const [autoDroneToggleBusy, setAutoDroneToggleBusy] = useState(false);
     const [autoDrone, setAutoDrone] = useState<AutoDroneStatus | null>(null);
     const [autoDroneInterval, setAutoDroneInterval] = useState(5);
 
@@ -72,14 +74,20 @@ export function useDrone(portal: PopupPortal, deps: DroneDeps): DroneStatus {
     }, [loadAutoDrone]);
 
     const toggleAutoDrone = useCallback(async (): Promise<string | null> => {
-        setDroneBusy(true);
-        const response = autoDrone?.enabled
-            ? await portal.disableAutoDrone()
-            : await portal.enableAutoDrone(autoDroneInterval);
-        setDroneBusy(false);
-        await Promise.all([loadAutoDrone(), reloadSettings()]);
-        return response.ok ? null : response.error.message;
-    }, [portal, autoDrone, autoDroneInterval, loadAutoDrone, reloadSettings]);
+        if (autoDroneToggleBusy) return null;
+        setAutoDroneToggleBusy(true);
+        try {
+            const response = autoDrone?.enabled
+                ? await portal.disableAutoDrone()
+                : await portal.enableAutoDrone(autoDroneInterval);
+            await Promise.all([loadAutoDrone(), reloadSettings()]);
+            return response.ok ? null : response.error.message;
+        } catch (error) {
+            return error instanceof Error ? error.message : String(error);
+        } finally {
+            setAutoDroneToggleBusy(false);
+        }
+    }, [portal, autoDrone, autoDroneInterval, autoDroneToggleBusy, loadAutoDrone, reloadSettings]);
 
     usePollingLoop(async () => {
         const state = await loadDrone();
@@ -88,5 +96,15 @@ export function useDrone(portal: PopupPortal, deps: DroneDeps): DroneStatus {
             : 60_000;
     }, { enabled: activePage === 'automation' && expeditionPanelOpen });
 
-    return { drone, droneBusy, autoDrone, loadDrone, autoRunDrone, respondDroneEvent, loadAutoDrone, toggleAutoDrone };
+    return {
+        drone,
+        droneBusy,
+        autoDroneToggleBusy,
+        autoDrone,
+        loadDrone,
+        autoRunDrone,
+        respondDroneEvent,
+        loadAutoDrone,
+        toggleAutoDrone,
+    };
 }

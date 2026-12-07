@@ -3,6 +3,7 @@ import type { AutoJobsStatus, PopupPortal } from '../../../application/popup/por
 import { JOB_TYPES, type JobOffer } from '../../../application/popup/catalog.js';
 import type { SettingsV1 } from '../../../contracts/storage.js';
 import type { TranslateSource } from '../../i18n-context.js';
+import { isAutoJobsSwitchDisabled } from '../view-models/automation-status.js';
 import { usePolling } from './usePolling.js';
 
 /**
@@ -57,7 +58,10 @@ export function useAutoJobs(portal: PopupPortal, deps: AutoJobsDeps): AutoJobsSt
     }, [loadAutoJobs]);
 
     const toggleAutoJobs = useCallback(async () => {
-        if (autoJobsBusy || autoJobs?.running) return;
+        if (isAutoJobsSwitchDisabled({
+            localBusy: autoJobsBusy,
+            backgroundRunning: autoJobs?.running ?? false,
+        })) return;
         setAutoJobsBusy(true);
         try {
             const currentlyEnabled = settings?.autoJobsEnabled ?? autoJobs?.enabled ?? false;

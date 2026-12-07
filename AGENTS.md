@@ -158,6 +158,12 @@ Auto Daily unrendered-page recovery:
 - Game readiness and content-script `visibilitychange` call `recheckAfterReadiness()` (debounced 10s) so a page that becomes rendered again gets a prompt daily retry, matching v1's visibility/focus recovery.
 - `daily-solver.isVisible()` checks CSS display/visibility only; do not require `getClientRects().length > 0`, because a throttled/not-yet-laid-out page can still dispatch clicks and produce DOM.
 
+Automation switch responsiveness:
+
+- The Auto Jobs and Auto start drone expedition switches change settings only, so they are disabled **only** while their own local toggle request is in flight. A background cycle (`autoJobs?.running` / `droneStatus?.running`) and a drone view refresh (`droneBusy`) must never lock either switch; users must be able to cancel or enable immediately after opening the side panel.
+- `isAutoJobsSwitchDisabled()` and `isAutoDroneSwitchDisabled()` are the single gating helpers. `useDrone` keeps `autoDroneToggleBusy` separate from `droneBusy`: the latter still guards refresh, manual run and event decision buttons. Do not route view-loading or background-running flags back into the switch disabled state.
+- Background `disable()` for Auto Jobs and Auto Drone is intentionally safe during a run (settings update plus alarm clear/cancel request), so the UI guard does not need to wait for a cycle to finish.
+
 Auto Jobs report freshness:
 
 - `AutoFinish.last` is persisted and restored on background startup. It must not override a newer `AutoJobsSnapshot`: `selectShownJobReport()` prefers a live Auto Finish run, then a last report only when its timestamp is at least as new as `snapshotAt`, otherwise it falls back to the current snapshot. Do not copy the persisted `last` report into the manual `jobReport` on load.

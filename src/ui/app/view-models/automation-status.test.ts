@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasOverviewTimerData, isAutomationDebugLive } from './automation-status.js';
+import { hasOverviewTimerData, isAutoDroneSwitchDisabled, isAutoJobsSwitchDisabled, isAutomationDebugLive } from './automation-status.js';
 
 describe('isAutomationDebugLive', () => {
     it('is false when nothing runs', () => {
@@ -48,5 +48,25 @@ describe('hasOverviewTimerData', () => {
             daily: null,
             networkDiag: { maintenance: [{ serverId: 's1' }] } as never,
         })).toBe(true);
+    });
+});
+
+describe('automation switch gating', () => {
+    it('keeps Auto Jobs usable while a background cycle is running', () => {
+        expect(isAutoJobsSwitchDisabled({ localBusy: false, backgroundRunning: true })).toBe(false);
+    });
+
+    it('disables Auto Jobs only while the local toggle is in flight', () => {
+        expect(isAutoJobsSwitchDisabled({ localBusy: true, backgroundRunning: false })).toBe(true);
+    });
+
+    it('keeps Auto Drone usable during a view refresh or background run', () => {
+        expect(isAutoDroneSwitchDisabled({ localBusy: false, viewBusy: true })).toBe(false);
+        expect(isAutoDroneSwitchDisabled({ localBusy: false, backgroundRunning: true })).toBe(false);
+        expect(isAutoDroneSwitchDisabled({ localBusy: false, viewBusy: true, backgroundRunning: true })).toBe(false);
+    });
+
+    it('disables Auto Drone only while its own toggle is in flight', () => {
+        expect(isAutoDroneSwitchDisabled({ localBusy: true, viewBusy: false, backgroundRunning: false })).toBe(true);
     });
 });

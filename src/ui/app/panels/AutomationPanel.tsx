@@ -138,6 +138,7 @@ export function AutomationPanel({
                     mercBusy={expeditions.expeditionBusy || (expeditions.autoExpedition?.running ?? false)}
                     mercLoading={expeditions.expeditionLoading}
                     droneBusy={drone.droneBusy || (drone.autoDrone?.running ?? false)}
+                    autoDroneToggleBusy={drone.autoDroneToggleBusy}
                     expanded={panelOpen['auto-expedition'] ?? false}
                     onOpenChange={(open) => settings.updatePanelOpen('auto-expedition', open)}
                     panelOpen={panelOpen}
