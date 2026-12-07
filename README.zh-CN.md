@@ -51,7 +51,7 @@ npm run build:min
 
 ## 发布
 
-发布由 tag 驱动：GitHub Actions 会发布 Chrome 版 `COR3 Helper <version>.zip`，以及经过签名的 Firefox 版 `COR3 Helper Firefox <version>.xpi`。Firefox 构建声明 `browser_specific_settings.gecko.update_url`，每次发布还会上传带签名 XPI 地址和 SHA256 的 `firefox-updates.json`，让 Firefox 从 GitHub Release 自动更新。Chrome 不受影响。
+发布由 tag 驱动：GitHub Actions 会发布 Chrome 版 `COR3 Helper <version>.zip`，以及经过签名的 Firefox 版 `COR3 Helper Firefox <version>.xpi`。手动触发时可勾选 `use_latest_commit`，用所选分支的最新 commit 构建，但仍发布到输入的 tag。Firefox 构建声明 `browser_specific_settings.gecko.update_url`，每次发布还会上传带签名 XPI 地址和 SHA256 的 `firefox-updates.json`，让 Firefox 从 GitHub Release 自动更新。Chrome 不受影响。
 
 ```bash
 npm run bump -- 2.1.0

@@ -51,7 +51,7 @@ npm run build:min
 
 ## Release
 
-Releases are tag-driven. GitHub Actions publishes `COR3 Helper <version>.zip` for Chrome and a signed `COR3 Helper Firefox <version>.xpi` for Firefox. The Firefox build declares `browser_specific_settings.gecko.update_url`, and each release publishes `firefox-updates.json` with the signed XPI URL and SHA256 hash so Firefox can self-update from GitHub. Chrome is unaffected.
+Releases are tag-driven. GitHub Actions publishes `COR3 Helper <version>.zip` for Chrome and a signed `COR3 Helper Firefox <version>.xpi` for Firefox. Manual runs can enable `use_latest_commit` to build the latest selected branch commit while still publishing under the requested tag. The Firefox build declares `browser_specific_settings.gecko.update_url`, and each release publishes `firefox-updates.json` with the signed XPI URL and SHA256 hash so Firefox can self-update from GitHub. Chrome is unaffected.
 
 ```bash
 npm run bump -- 2.1.0
