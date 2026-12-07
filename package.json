@@ -2,10 +2,10 @@
     "name": "cor3-helper",
     "version": "2.6.0",
     "private": true,
-    "description": "COR3 Helper 2.0 \u2014 Chrome/Firefox extension for cor3.gg",
+    "description": "COR3 Helper 2.0 — Chrome/Firefox extension for cor3.gg",
     "cor3Fork": {
         "releaseLabel": "huoyan1231",
-        "versionCode": 397
+        "versionCode": 398
     },
     "engines": {
         "node": ">=24"
@@ -15,6 +15,7 @@
         "build:chrome": "node build.js chrome",
         "build:firefox": "node build.js firefox",
         "build:min": "node build.js all --minify",
+        "sign:firefox": "web-ext sign --source-dir dist-firefox --artifacts-dir dist-firefox-signed --channel unlisted",
         "typecheck": "tsc --noEmit",
         "lint": "oxlint src",
         "lint:fix": "oxlint src --fix",
@@ -36,7 +37,8 @@
         "oxlint": "^1.93.0",
         "prettier": "^3.9.10",
         "typescript": "^7.0.2",
-        "vitest": "^3.2.7"
+        "vitest": "^3.2.7",
+        "web-ext": "^10.9.0"
     },
     "allowScripts": {
         "esbuild@0.25.12": true

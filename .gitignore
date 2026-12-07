@@ -1,11 +1,13 @@
 node_modules/
 dist/
 dist-firefox/
+dist-firefox-signed/
 dist-tools/
 RELEASE_NOTES.md
 cor3-ws-export*.json
 *.zip
 *.xpi
+firefox-updates.json
 *.log
 
 # Temporary user diagnostics and local scratch notes (never commit)

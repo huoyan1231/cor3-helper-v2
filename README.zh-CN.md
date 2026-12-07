@@ -51,7 +51,7 @@ npm run build:min
 
 ## 发布
 
-发布由 tag 驱动：修改 `package.json` 的 `version`，推送匹配的 tag，GitHub Actions 会自动构建并发布 Chrome 版 `COR3 Helper <version>.zip` 和 Firefox 版 `COR3 Helper Firefox <version>.xpi`。
+发布由 tag 驱动：GitHub Actions 会发布 Chrome 版 `COR3 Helper <version>.zip`，以及经过签名的 Firefox 版 `COR3 Helper Firefox <version>.xpi`。Firefox 构建声明 `browser_specific_settings.gecko.update_url`，每次发布还会上传带签名 XPI 地址和 SHA256 的 `firefox-updates.json`，让 Firefox 从 GitHub Release 自动更新。Chrome 不受影响。
 
 ```bash
 npm run bump -- 2.1.0
@@ -59,7 +59,7 @@ git push origin v2
 git push origin v2.1.0
 ```
 
-建议使用 `npm run bump`，它会同步语义版本、versionCode、`update.json`、构建、提交与 tag。tag 必须等于 `v<version>`。Chrome 保留稳定扩展 key；Firefox 使用 `browser_specific_settings.gecko.id`，最低版本为 `121.0`。
+建议使用 `npm run bump`，它会同步语义版本、versionCode、`update.json`、构建、提交与 tag。tag 必须等于 `v<version>`。Chrome 保留稳定扩展 key；Firefox 使用 `browser_specific_settings.gecko.id`，最低版本为 `121.0`，并需要仓库 secrets `AMO_API_KEY` / `AMO_API_SECRET`；缺少 secrets 时发布会失败，避免上传未签名更新。
 
 ## 常用命令
 

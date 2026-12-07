@@ -51,7 +51,7 @@ npm run build:min
 
 ## Release
 
-Releases are tag-driven. Set `package.json` `version`, push a matching tag, and GitHub Actions builds and publishes `COR3 Helper <version>.zip` for Chrome and `COR3 Helper Firefox <version>.xpi` for Firefox.
+Releases are tag-driven. GitHub Actions publishes `COR3 Helper <version>.zip` for Chrome and a signed `COR3 Helper Firefox <version>.xpi` for Firefox. The Firefox build declares `browser_specific_settings.gecko.update_url`, and each release publishes `firefox-updates.json` with the signed XPI URL and SHA256 hash so Firefox can self-update from GitHub. Chrome is unaffected.
 
 ```bash
 npm run bump -- 2.1.0
@@ -59,7 +59,7 @@ git push origin v2
 git push origin v2.1.0
 ```
 
-Prefer `npm run bump` so semantic version, versionCode, `update.json`, build, commit and tag stay in sync. The tag must equal `v<version>`. Chrome keeps the stable extension key; Firefox uses `browser_specific_settings.gecko.id` with `strict_min_version: 121.0`.
+Prefer `npm run bump` so semantic version, versionCode, `update.json`, build, commit and tag stay in sync. The tag must equal `v<version>`. Chrome keeps the stable extension key. Firefox uses `browser_specific_settings.gecko.id` with `strict_min_version: 121.0` and requires repository secrets `AMO_API_KEY` / `AMO_API_SECRET`; without them the release fails instead of publishing an unsigned Firefox update.
 
 ## Scripts
 

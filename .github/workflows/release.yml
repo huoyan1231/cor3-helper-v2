@@ -4,6 +4,7 @@ name: Release
 #   git tag v2.2.0
 #   git push origin v2.2.0
 # Or trigger this workflow manually and provide the tag below.
+# Requires repository secrets AMO_API_KEY and AMO_API_SECRET for the signed Firefox XPI.
 on:
   push:
     tags: ['v2.*']
@@ -26,7 +27,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Resolve release tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
 
       - uses: actions/setup-node@v4
         with:
@@ -70,7 +81,7 @@ jobs:
 
       - name: Verify Firefox manifest identity
         run: |
-          node -e "const m=require('./dist-firefox/manifest.json');if(m.version!==process.env.PKG_VERSION){console.error('version',m.version,'!=',process.env.PKG_VERSION);process.exit(1)}if(m.key){console.error('Firefox manifest must not contain Chrome key');process.exit(1)}if(m.browser_specific_settings?.gecko?.id!=='cor3-helper-v2@huoyan1231.github.com'){console.error('missing Gecko id');process.exit(1)}if(m.browser_specific_settings?.gecko?.data_collection_permissions?.required?.[0]!=='none'){console.error('data_collection_permissions must declare none');process.exit(1)}if(!Array.isArray(m.background?.scripts)||m.background.scripts[0]!=='background.js'){console.error('missing Firefox event-page background');process.exit(1)}if(m.side_panel||m.permissions?.includes('sidePanel')){console.error('Firefox manifest must not declare sidePanel');process.exit(1)}"
+          node -e "const m=require('./dist-firefox/manifest.json');if(m.version!==process.env.PKG_VERSION){console.error('version',m.version,'!=',process.env.PKG_VERSION);process.exit(1)}if(m.key){console.error('Firefox manifest must not contain Chrome key');process.exit(1)}if(m.browser_specific_settings?.gecko?.id!=='cor3-helper-v2@huoyan1231.github.com'){console.error('missing Gecko id');process.exit(1)}if(m.browser_specific_settings?.gecko?.update_url!=='https://github.com/huoyan1231/cor3-helper-v2/releases/latest/download/firefox-updates.json'){console.error('missing or invalid Firefox update_url');process.exit(1)}if(m.browser_specific_settings?.gecko?.data_collection_permissions?.required?.[0]!=='none'){console.error('data_collection_permissions must declare none');process.exit(1)}if(!Array.isArray(m.background?.scripts)||m.background.scripts[0]!=='background.js'){console.error('missing Firefox event-page background');process.exit(1)}if(m.side_panel||m.permissions?.includes('sidePanel')){console.error('Firefox manifest must not declare sidePanel');process.exit(1)}"
 
       - name: Check Firefox AMO static warnings
         run: |
@@ -89,12 +100,63 @@ jobs:
           }
           NODE
 
-      - name: Package
+      - name: Sign Firefox XPI
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        run: |
+          if [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then
+            echo "AMO_API_KEY and AMO_API_SECRET repository secrets are required for signed Firefox updates" >&2
+            exit 1
+          fi
+          rm -rf dist-firefox-signed
+          mkdir -p dist-firefox-signed
+          npx web-ext sign \
+            --source-dir dist-firefox \
+            --artifacts-dir dist-firefox-signed \
+            --channel unlisted \
+            --api-key "$WEB_EXT_API_KEY" \
+            --api-secret "$WEB_EXT_API_SECRET"
+          SIGNED_XPI="$(find dist-firefox-signed -name '*.xpi' -print -quit)"
+          if [ -z "$SIGNED_XPI" ]; then
+            echo "web-ext sign produced no XPI" >&2
+            exit 1
+          fi
+          XPI="COR3 Helper Firefox ${TAG}.xpi"
+          cp "$SIGNED_XPI" "$XPI"
+          XPI_HASH="$(sha256sum "$XPI" | cut -d' ' -f1)"
+          XPI_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/COR3%20Helper%20Firefox%20${TAG}.xpi"
+          echo "XPI_HASH=$XPI_HASH" >> "$GITHUB_ENV"
+          echo "XPI_URL=$XPI_URL" >> "$GITHUB_ENV"
+
+      - name: Generate Firefox update manifest
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const manifest = {
+            addons: {
+              'cor3-helper-v2@huoyan1231.github.com': {
+                updates: [
+                  {
+                    version: process.env.VERSION,
+                    update_link: process.env.XPI_URL,
+                    update_hash: `sha256:${process.env.XPI_HASH}`,
+                    applications: {
+                      gecko: { strict_min_version: '121.0' },
+                    },
+                  },
+                ],
+              },
+            },
+          };
+          fs.writeFileSync('firefox-updates.json', `${JSON.stringify(manifest, null, 2)}\n`);
+          NODE
+          node -e "const m=require('./firefox-updates.json');const u=m.addons['cor3-helper-v2@huoyan1231.github.com'].updates[0];if(u.version!==process.env.VERSION||!u.update_link.startsWith('https://github.com/')||!/^sha256:[0-9a-f]{64}$/.test(u.update_hash)){console.error('invalid firefox update manifest');process.exit(1)}"
+
+      - name: Package Chrome ZIP
         run: |
           ZIP="COR3 Helper ${TAG}.zip"
-          XPI="COR3 Helper Firefox ${TAG}.xpi"
           (cd dist && zip -r -X "../${ZIP}" .)
-          (cd dist-firefox && zip -r -X "../${XPI}" .)
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -104,6 +166,7 @@ jobs:
           files: |
             COR3 Helper ${{ env.TAG }}.zip
             COR3 Helper Firefox ${{ env.TAG }}.xpi
+            firefox-updates.json
           draft: false
           prerelease: false
           generate_release_notes: true
