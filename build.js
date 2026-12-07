@@ -18,6 +18,22 @@ function distFor(target) {
     return target === 'firefox' ? FIREFOX_DIST : CHROME_DIST;
 }
 
+const FIREFOX_PREACT_INNERHTML = '(t.innerHTML=h.__html)';
+
+const firefoxPreactPlugin = {
+    name: 'firefox-safe-preact-innerhtml',
+    setup(build) {
+        build.onLoad({ filter: /preact[\\/]dist[\\/]preact\.mjs$/ }, async (args) => {
+            const contents = fs.readFileSync(args.path, 'utf8');
+            if (!contents.includes(FIREFOX_PREACT_INNERHTML)) return { contents, loader: 'js' };
+            return {
+                contents: contents.replace(FIREFOX_PREACT_INNERHTML, '(t.textContent=h.__html??"")'),
+                loader: 'js',
+            };
+        });
+    },
+};
+
 function cleanDist(dist) {
     if (fs.existsSync(dist)) fs.rmSync(dist, { recursive: true, force: true });
     fs.mkdirSync(dist, { recursive: true });
@@ -64,6 +80,9 @@ function writeManifest(target, dist) {
             gecko: {
                 id: 'cor3-helper-v2@huoyan1231.github.com',
                 strict_min_version: '121.0',
+                data_collection_permissions: {
+                    required: ['none'],
+                },
             },
         };
     } else {
@@ -95,6 +114,7 @@ function common(target, dist) {
         target: ['chrome120'],
         sourcemap: false,
         minify,
+        minifySyntax: true,
         legalComments: 'none',
         logLevel: 'info',
         jsx: 'automatic',
@@ -104,6 +124,7 @@ function common(target, dist) {
             __COR3_BROWSER__: JSON.stringify(target),
             __COR3_VERSION_CODE__: JSON.stringify(pkg.cor3Fork?.versionCode ?? 0),
         },
+        plugins: target === 'firefox' ? [firefoxPreactPlugin] : [],
     };
 }
 

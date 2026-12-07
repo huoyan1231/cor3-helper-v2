@@ -314,7 +314,7 @@ Rules:
 
 **Decision:** Ship a second Manifest V3 build for Firefox 121+ from the same TypeScript source. Chrome remains the primary MV3 service-worker build; Firefox uses an event page declared with `background.scripts`. The Firefox manifest removes the Chrome extension `key`, `version_name`, `side_panel` and `sidePanel` permission, and adds a fixed Gecko id `cor3-helper-v2@huoyan1231.github.com` with `strict_min_version: 121.0`.
 
-**Rules:** Do not introduce `browser.*` calls or a second browser abstraction layer. Keep the existing `chrome.*` namespace and confine capability checks to infrastructure adapters. Firefox has no `chrome.sidePanel`; `openWorkspaceSidePanel()` falls back to the detached window and toolbar mode skips `setPanelBehavior()`. Domain and application code remain browser-free. Release CI publishes both the Chrome ZIP and the Firefox XPI. This resolves O-005 for the current fork; other browser targets remain open.
+**Rules:** Do not introduce `browser.*` calls or a second browser abstraction layer. Keep the existing `chrome.*` namespace and confine capability checks to infrastructure adapters. Firefox has no `chrome.sidePanel`; `openWorkspaceSidePanel()` falls back to the detached window and toolbar mode skips `setPanelBehavior()`. The Firefox build declares `data_collection_permissions.required: ['none']` for AMO and compiles Chrome-only sidePanel branches plus Preact's unused dynamic `innerHTML` path out of the bundle; domain and application code remain browser-free. Release CI publishes both the Chrome ZIP and the Firefox XPI and rejects AMO static-warning patterns. This resolves O-005 for the current fork; other browser targets remain open.
 
 ---
 

@@ -44,4 +44,21 @@ jobs:
         run: node -e "const p=require('./package.json');const m=require('./dist/manifest.json');if(m.version_name!==p.version){console.error('version mismatch:',m.version_name,'!=',p.version);process.exit(1)}"
 
       - name: Verify Firefox build identity
-        run: node -e "const p=require('./package.json');const m=require('./dist-firefox/manifest.json');if(m.version!==p.version){console.error('version mismatch:',m.version,'!=',p.version);process.exit(1)}if(m.key||m.side_panel||m.permissions?.includes('sidePanel')){console.error('Firefox manifest contains Chrome-only fields');process.exit(1)}if(!Array.isArray(m.background?.scripts)){console.error('Firefox event-page background missing');process.exit(1)}"
+        run: node -e "const p=require('./package.json');const m=require('./dist-firefox/manifest.json');if(m.version!==p.version){console.error('version mismatch:',m.version,'!=',p.version);process.exit(1)}if(m.key||m.side_panel||m.permissions?.includes('sidePanel')){console.error('Firefox manifest contains Chrome-only fields');process.exit(1)}if(!Array.isArray(m.background?.scripts)){console.error('Firefox event-page background missing');process.exit(1)}if(m.browser_specific_settings?.gecko?.data_collection_permissions?.required?.[0]!=='none'){console.error('Firefox data_collection_permissions must declare none');process.exit(1)}"
+
+      - name: Check Firefox AMO static warnings
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          const dir = 'dist-firefox';
+          const bad = [];
+          for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.js'))) {
+            const source = fs.readFileSync(path.join(dir, file), 'utf8');
+            if (/sidePanel\.(open|setPanelBehavior)|\.innerHTML\s*=/.test(source)) bad.push(file);
+          }
+          if (bad.length) {
+            console.error('AMO static warnings in:', bad.join(', '));
+            process.exit(1);
+          }
+          NODE
