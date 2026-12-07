@@ -51,7 +51,7 @@ npm run build:min
 
 ## Release
 
-Releases are tag-driven. GitHub Actions publishes `COR3 Helper <version>.zip` for Chrome and a signed `COR3 Helper Firefox <version>.xpi` for Firefox. Manual runs can enable `use_latest_commit` to build the latest selected branch commit while still publishing under the requested tag. The Firefox build declares `browser_specific_settings.gecko.update_url`, and each release publishes `firefox-updates.json` with the signed XPI URL and SHA256 hash so Firefox can self-update from GitHub. Chrome is unaffected.
+Releases are tag-driven. GitHub Actions publishes `COR3 Helper <version>.zip` for Chrome only. The Firefox build is submitted to AMO for review with `web-ext sign --channel unlisted --approval-timeout 0`, so AMO review never blocks the release; no signed Firefox XPI or `firefox-updates.json` is attached to the GitHub Release, and the Firefox manifest does not declare `browser_specific_settings.gecko.update_url`. Install Firefox builds from AMO. Manual runs can enable `use_latest_commit` to build the latest selected branch commit while still publishing under the requested tag.
 
 ```bash
 npm run bump -- 2.1.0
@@ -59,7 +59,7 @@ git push origin v2
 git push origin v2.1.0
 ```
 
-Prefer `npm run bump` so semantic version, versionCode, `update.json`, build, commit and tag stay in sync. The tag must equal `v<version>`. Chrome keeps the stable extension key. Firefox uses `browser_specific_settings.gecko.id` with `strict_min_version: 121.0` and requires repository secrets `AMO_API_KEY` / `AMO_API_SECRET`; without them the release fails instead of publishing an unsigned Firefox update.
+Prefer `npm run bump` so semantic version, versionCode, `update.json`, build, commit and tag stay in sync. The tag must equal `v<version>`. Chrome keeps the stable extension key. Firefox uses `browser_specific_settings.gecko.id` with `strict_min_version: 121.0` and requires repository secrets `AMO_API_KEY` / `AMO_API_SECRET` to submit the build to AMO; without them the release fails before submission.
 
 ## Scripts
 
