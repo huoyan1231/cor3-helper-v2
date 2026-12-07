@@ -110,7 +110,7 @@ Behavior note: a known decrypt file type (for example `.xvct`) is planned exactl
 
 ## Current verification and known gaps
 
-- Last verified: 2026-12-07, version `2.5.20`.
+- Last verified: 2026-12-07, version `2.6.0`.
 - `npm run typecheck`, `npm run lint`, `npm test` (173 files / 1478 tests) and `npm run build` pass; build writes `dist/` for Chrome and `dist-firefox/` for Firefox.
 - No domain/application imports of `chrome`, `window`, `document`, WebSocket, fetch or IndexedDB; an architecture-boundary test enforces this and the UI layer rules.
 - Persisted stores now use versioned envelopes with idempotent migrations (H9).
