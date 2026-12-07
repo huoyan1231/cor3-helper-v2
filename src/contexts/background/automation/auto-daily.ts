@@ -5,11 +5,17 @@ import type { NetworkOperationQueue } from '../../../application/network/operati
 import { mapDailyOps } from '../../../application/daily-ops/map.js';
 import { planNextDailyRun } from '../../../application/daily-ops/schedule.js';
 import type { DailyOpsState } from '../../../domains/daily-ops/model.js';
-import type { AutomationLogger, EventPublisher, SchedulerPort, SettingsPort } from '../../../application/automation/ports.js';
+import type { AutomationClock, AutomationLogger, EventPublisher, SchedulerPort, SettingsPort } from '../../../application/automation/ports.js';
+import type { TimerHandle } from '../../../kernel/clock.js';
 import { ok, type Result } from '../../../kernel/result.js';
 import { formatDateTime } from '../../../kernel/time-format.js';
 import { AUTO_DAILY_HACK_ALARM } from './alarm-ids.js';
 import type { DailyOpsCacheService } from './daily-cache.js';
+
+/** Page-side daily bridge timeout is 130s; fail closed shortly after it. */
+export const AUTO_DAILY_RUN_WATCHDOG_MS = 150_000;
+/** Persisted fallback alarm: replace it with the real schedule once the run returns. */
+export const AUTO_DAILY_RUN_FALLBACK_MS = 180_000;
 
 export interface AutoDailyLast {
     readonly at: number;
@@ -38,7 +44,7 @@ export interface AutoDailyDeps {
     readonly scheduler: SchedulerPort;
     readonly events: EventPublisher;
     readonly logger: AutomationLogger;
-    readonly clock: { now(): number };
+    readonly clock: AutomationClock;
     readonly state: AutomationStateStore;
     readonly adapter: Pick<ChromeTabDailyOpsAdapter, 'getDailyOps' | 'getRewards' | 'solveHack' | 'cancelHack'>;
     readonly cache: DailyOpsCacheService;
@@ -51,8 +57,25 @@ export class AutoDailyCoordinator {
     private state: DailyOpsState | null = null;
     private nextRunAt: number | null = null;
     private nextRunReason: string | null = null;
+    private lastRecheckAt = 0;
 
     constructor(private readonly deps: AutoDailyDeps) {}
+
+    private async withWatchdog<T>(work: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+        let handle: TimerHandle | undefined;
+        try {
+            return await Promise.race([
+                work,
+                new Promise<T>((_resolve, reject) => {
+                    handle = this.deps.clock.setTimeout(() => {
+                        reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+                    }, timeoutMs);
+                }),
+            ]);
+        } finally {
+            if (handle !== undefined) this.deps.clock.clearTimeout(handle);
+        }
+    }
 
     isRunning(): boolean {
         return this.running;
@@ -95,6 +118,17 @@ export class AutoDailyCoordinator {
         };
     }
 
+    /** Game readiness / visibility recovery: retry promptly, but debounce duplicate notices. */
+    async recheckAfterReadiness(): Promise<void> {
+        if (this.running) return;
+        const now = this.deps.clock.now();
+        if (now - this.lastRecheckAt < 10_000) return;
+        const current = await this.deps.settings.get();
+        if (!current.dailyHackEnabled || current.helperMode) return;
+        this.lastRecheckAt = now;
+        void this.runExclusive();
+    }
+
     async enable(intervalMinutes?: number): Promise<SettingsV1> {
         const next = await this.deps.settings.update({
             dailyHackEnabled: true,
@@ -122,12 +156,42 @@ export class AutoDailyCoordinator {
     }
 
     async runExclusive(): Promise<void> {
+        if (this.running) return;
+        const current = await this.deps.settings.get();
+        if (!current.dailyHackEnabled || current.helperMode) return;
+        // Persist a fallback before entering the page bridge. If the worker dies
+        // or a page call never returns, this alarm still brings the task back.
+        const fallbackAt = this.deps.clock.now() + AUTO_DAILY_RUN_FALLBACK_MS;
+        await this.deps.state.set('auto-daily', {
+            phase: 'running',
+            nextActionAt: fallbackAt,
+            lastError: null,
+            payload: { last: this.last },
+        });
+        this.deps.scheduler.create(AUTO_DAILY_HACK_ALARM, { when: fallbackAt });
         try {
-            const queued = await this.deps.networkOps.enqueue({ owner: 'daily', reason: 'daily-auto', priority: 55 }, async () => {
-                await this.run();
-                return ok(undefined);
+            const queued = await this.withWatchdog(
+                this.deps.networkOps.enqueue({ owner: 'daily', reason: 'daily-auto', priority: 55 }, async () => {
+                    await this.run();
+                    return ok(undefined);
+                }),
+                AUTO_DAILY_RUN_WATCHDOG_MS,
+                'Auto Daily run',
+            );
+            if (!queued.ok) {
+                this.deps.logger.warn('daily-hack', 'Daily auto run did not start', { code: queued.error.code, message: queued.error.message });
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            this.last = { at: this.deps.clock.now(), solved: false, puzzle: 'unknown', message };
+            await this.deps.state.set('auto-daily', {
+                phase: 'waiting',
+                nextActionAt: null,
+                lastError: message,
+                payload: { last: this.last },
             });
-            if (!queued.ok) this.deps.logger.warn('daily-hack', 'Daily auto run did not start', { code: queued.error.code, message: queued.error.message });
+            this.deps.events.publish('daily.auto.done', null);
+            this.deps.logger.warn('daily-hack', 'Daily auto run stopped by watchdog', { message });
         } finally {
             await this.scheduleNext();
         }
@@ -169,6 +233,13 @@ export class AutoDailyCoordinator {
         this.nextRunAt = decision.at;
         this.nextRunReason = decision.reason;
         this.deps.scheduler.create(AUTO_DAILY_HACK_ALARM, { when: decision.at });
+        const stored = await this.deps.state.get('auto-daily');
+        await this.deps.state.set('auto-daily', {
+            phase: stored.phase === 'done' ? 'done' : 'waiting',
+            nextActionAt: decision.at,
+            lastError: stored.lastError ?? null,
+            payload: stored.payload,
+        });
         this.deps.logger.info('daily-hack', `Next daily auto run scheduled: ${formatDateTime(decision.at)} (${decision.reason})`, {
             at: decision.at,
             reason: decision.reason,

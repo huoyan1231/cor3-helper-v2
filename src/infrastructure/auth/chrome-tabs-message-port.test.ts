@@ -82,3 +82,16 @@ describe('ChromeTabsMessagePort.findCor3Tab', () => {
         expect(await port.findCor3Tab()).toBeNull();
     });
 });
+
+describe('ChromeTabsMessagePort.send', () => {
+    it('rejects when a game tab never answers', async () => {
+        vi.stubGlobal('chrome', {
+            tabs: {
+                sendMessage: (_tabId: number, _message: unknown) => undefined,
+            },
+        });
+        const port = new ChromeTabsMessagePort();
+
+        await expect(port.send(1, { type: 'V2_TEST' }, 10)).rejects.toThrow(/timed out after 10ms/);
+    });
+});

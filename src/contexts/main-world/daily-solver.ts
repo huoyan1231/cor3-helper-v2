@@ -18,10 +18,18 @@ const ERROR_LABELS: Record<string, string> = {
     STATUS_BAD: '/status parameter is incorrect',
 };
 
+/** Layout is not required: a background/throttled page can have zero client rects. */
+export function isStyleVisible(style: Readonly<{ display: string; visibility: string }>): boolean {
+    return style.display !== 'none' && style.visibility !== 'hidden';
+}
+
 function isVisible(element: Element | null): boolean {
     if (!element) return false;
-    const style = getComputedStyle(element);
-    return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
+    try {
+        return isStyleVisible(getComputedStyle(element));
+    } catch {
+        return false;
+    }
 }
 
 function click(element: Element | null): boolean {

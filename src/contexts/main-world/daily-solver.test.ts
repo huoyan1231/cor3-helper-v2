@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeLogLine } from './daily-solver.js';
+import { analyzeLogLine, isStyleVisible } from './daily-solver.js';
 
 describe('daily log analysis', () => {
     it('accepts a valid log line', () => {
@@ -17,5 +17,16 @@ describe('daily log analysis', () => {
 
     it('detects missing parameters', () => {
         expect(analyzeLogLine('[01:02:03] PING').sort()).toEqual(['MISSING_SECTOR', 'MISSING_STATUS']);
+    });
+});
+
+describe('daily solver element availability', () => {
+    it('treats a styled element as available even without layout', () => {
+        expect(isStyleVisible({ display: 'block', visibility: 'visible' })).toBe(true);
+    });
+
+    it('still rejects hidden elements', () => {
+        expect(isStyleVisible({ display: 'none', visibility: 'visible' })).toBe(false);
+        expect(isStyleVisible({ display: 'block', visibility: 'hidden' })).toBe(false);
     });
 });

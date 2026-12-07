@@ -10,6 +10,7 @@ import { encodeTabRequest, decodeTabResponse } from '../../contracts/tab.js';
  */
 const GAME_TAB_URLS = ['https://cor3.gg/*', 'https://os.cor3.gg/*'] as const;
 const GAME_TAB_HOSTS = new Set<string>(['cor3.gg', 'os.cor3.gg']);
+export const DEFAULT_TAB_MESSAGE_TIMEOUT_MS = 15_000;
 
 function isGameTabUrl(url: string | undefined): boolean {
     if (typeof url !== 'string' || url.length === 0) return false;
@@ -50,10 +51,19 @@ export class ChromeTabsMessagePort implements TabMessagePort {
         });
     }
 
-    send(tabId: number, message: unknown): Promise<unknown> {
+    send(tabId: number, message: unknown, timeoutMs = DEFAULT_TAB_MESSAGE_TIMEOUT_MS): Promise<unknown> {
         return new Promise((resolve, reject) => {
             const envelope = encodeTabRequest(message) ?? message;
+            let settled = false;
+            const timer = setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                reject(new Error(`Tab message timed out after ${timeoutMs}ms`));
+            }, timeoutMs);
             chrome.tabs.sendMessage(tabId, envelope, (response: unknown) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
                 if (chrome.runtime.lastError) {
                     reject(new Error(chrome.runtime.lastError.message));
                     return;

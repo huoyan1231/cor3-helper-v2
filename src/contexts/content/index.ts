@@ -98,6 +98,15 @@ window.addEventListener('message', (event) => {
     }
 });
 
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    try {
+        sendToBackground({ type: 'V2_DAILY_RECHECK' });
+    } catch {
+        // The content script may outlive an extension reload.
+    }
+});
+
 void game.request('game.readiness', {}, gameReadinessSchema, 5000).then((result) => {
     if (result.ok) publishReadiness(result.value);
 });

@@ -106,6 +106,7 @@ export function parseTabCommand(type: string, payload: unknown): Record<string, 
 
 export const contentNoticeSchemas = {
     V2_GAME_READY: z.object({ readiness: z.unknown() }).strict(),
+    V2_DAILY_RECHECK: empty,
     V2_MAINTENANCE_STARTED: z.object({
         serverId: z.string().min(1).optional(),
         reason: z.string().optional(),

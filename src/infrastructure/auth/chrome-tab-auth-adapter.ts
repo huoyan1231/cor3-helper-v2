@@ -4,7 +4,7 @@ import { err, ok, type Result } from '../../kernel/result.js';
 
 export interface TabMessagePort {
     findCor3Tab(): Promise<number | null>;
-    send(tabId: number, message: unknown): Promise<unknown>;
+    send(tabId: number, message: unknown, timeoutMs?: number): Promise<unknown>;
 }
 
 export class ChromeTabAuthAdapter implements AuthRequestPort {

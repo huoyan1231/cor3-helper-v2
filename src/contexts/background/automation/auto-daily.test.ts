@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { settingsV1Schema } from '../../../contracts/storage.js';
 import { AutomationStateStore } from '../../../infrastructure/storage/automation-state-store.js';
 import { DailyOpsCacheStore } from '../../../infrastructure/storage/daily-ops-cache-store.js';
 import { MemoryStorageArea } from '../../../infrastructure/storage/storage-area.js';
 import { AUTO_DAILY_HACK_ALARM } from './alarm-ids.js';
-import { AutoDailyCoordinator, isAutoDailyLoading, isAutoDailyWaiting } from './auto-daily.js';
+import { AUTO_DAILY_RUN_WATCHDOG_MS, AutoDailyCoordinator, isAutoDailyLoading, isAutoDailyWaiting } from './auto-daily.js';
 import { DailyOpsCacheService } from './daily-cache.js';
 
 describe('Auto Daily waiting state', () => {
@@ -78,7 +78,11 @@ describe('Auto Daily waiting state', () => {
                 warn: () => undefined,
                 error: () => undefined,
             },
-            clock: { now: () => 1_000 },
+            clock: {
+                now: () => 1_000,
+                setTimeout: () => 1 as never,
+                clearTimeout: () => undefined,
+            },
             state: new AutomationStateStore(new MemoryStorageArea(), () => 1_000),
             adapter,
             cache,
@@ -89,6 +93,68 @@ describe('Auto Daily waiting state', () => {
 
         await coordinator.runExclusive();
         expect(solveCalls).toBe(0);
+        expect(created).toContain(AUTO_DAILY_HACK_ALARM);
+    });
+
+    it('stops a hung solve with a background watchdog and still reschedules', async () => {
+        const created: string[] = [];
+        const settings = {
+            ...settingsV1Schema.parse({}),
+            dailyHackEnabled: true,
+            helperMode: false,
+        };
+        const adapter = {
+            getDailyOps: async () => ({ ok: true as const, value: { hasClaimedToday: false } }),
+            getRewards: async () => ({ ok: true as const, value: [] }),
+            solveHack: () => new Promise<never>(() => undefined),
+            cancelHack: async () => ({ ok: true as const, value: undefined }),
+        };
+        const cache = new DailyOpsCacheService({
+            adapter: { getDailyOps: adapter.getDailyOps, getRewards: adapter.getRewards },
+            store: new DailyOpsCacheStore(new MemoryStorageArea()),
+            clock: { now: () => 1_000 },
+        });
+        let watchdog: (() => void) | null = null;
+        const coordinator = new AutoDailyCoordinator({
+            settings: {
+                get: async () => settings,
+                update: async () => settings,
+            },
+            scheduler: {
+                create: (alarm) => { created.push(alarm); },
+                clear: async () => undefined,
+                get: async () => null,
+            },
+            events: { publish: () => undefined },
+            logger: {
+                debug: () => undefined,
+                info: () => undefined,
+                warn: () => undefined,
+                error: () => undefined,
+            },
+            clock: {
+                now: () => 1_000,
+                setTimeout: (fn, ms) => {
+                    if (ms === AUTO_DAILY_RUN_WATCHDOG_MS) watchdog = fn;
+                    return 1 as never;
+                },
+                clearTimeout: () => undefined,
+            },
+            state: new AutomationStateStore(new MemoryStorageArea(), () => 1_000),
+            adapter,
+            cache,
+            networkOps: {
+                enqueue: async (_request, run) => run({ id: '1', owner: 'daily', reason: 'test', isCancelled: () => false }),
+            },
+        });
+
+        const run = coordinator.runExclusive();
+        await vi.waitFor(() => expect(watchdog).not.toBeNull());
+        watchdog!();
+        await run;
+
+        expect(coordinator.lastRun()).toMatchObject({ solved: false });
+        expect(coordinator.lastRun()?.message).toContain('timed out');
         expect(created).toContain(AUTO_DAILY_HACK_ALARM);
     });
 });

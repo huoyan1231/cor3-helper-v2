@@ -7,6 +7,7 @@ import { AutoJobRunner } from '../../../application/auto-job/runner.js';
 import { AutoJobQueueService } from '../../../application/auto-job/queue.js';
 import { decryptFileType } from '../../../domains/jobs/model.js';
 import { err, ok } from '../../../kernel/result.js';
+import { SystemClock } from '../../../kernel/clock.js';
 import type { CoreRuntime } from './core.js';
 import type { GameRuntime } from './game.js';
 import { ChromeScheduler } from './chrome-scheduler.js';
@@ -214,7 +215,7 @@ export function createAutomationRuntime(core: CoreRuntime, game: GameRuntime): A
         scheduler,
         events,
         logger,
-        clock,
+        clock: new SystemClock(),
         state: stores.automationState,
         adapter: game.dailyOpsAdapter,
         cache: dailyCache,

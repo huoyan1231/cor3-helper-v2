@@ -1,4 +1,4 @@
-import { gameReadinessSchema } from '../../application/game/readiness.js';
+import { gameReadinessSchema, isGameReady } from '../../application/game/readiness.js';
 import { tabRequestSchema } from '../../contracts/tab.js';
 import { parseContentNotice } from '../../contracts/tab-commands.js';
 import { rawMarketSnapshotSchema } from '../../contracts/market.js';
@@ -18,7 +18,14 @@ export function registerMessaging(core: CoreRuntime, automation: AutomationRunti
             const tabId = sender.tab?.id;
             if (typeof tabId !== 'number') return false;
             const parsed = gameReadinessSchema.safeParse((message as { readiness?: unknown }).readiness);
-            if (parsed.success) void automation.readiness.handle(tabId, parsed.data);
+            if (parsed.success) {
+                void automation.readiness.handle(tabId, parsed.data);
+                if (isGameReady(parsed.data)) void automation.daily.recheckAfterReadiness();
+            }
+            return false;
+        }
+        if (type === 'V2_DAILY_RECHECK') {
+            void automation.daily.recheckAfterReadiness();
             return false;
         }
         if (type === 'V2_MARKET_CACHE') {
