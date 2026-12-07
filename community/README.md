@@ -2,7 +2,7 @@
 
 This directory lists community-maintained forks of COR3 Helper so users can discover them in one place.
 
-It is intentionally a **static data file** (`community/registry.json`) plus a review workflow. Phase 1 does not add an in-extension UI.
+It is intentionally a **static data file** (`community/registry.json`) plus a maintainer review process. Phase 1 does not add an in-extension UI.
 
 ## Not an official project
 
@@ -63,7 +63,7 @@ Every project must contain exactly these seven fields:
 | `repository` | yes | A GitHub repository URL: `https://github.com/<owner>/<repo>`. |
 | `releases` | yes | The matching GitHub Releases page: `https://github.com/<owner>/<repo>/releases`. |
 | `features` | yes | At least one non-empty string, maximum 240 characters each. Describe real differences from upstream. There is no fixed count. |
-| `lastUpdated` | yes | `YYYY-MM-DD`. Managed by automation. Do not edit it in a pull request. |
+| `lastUpdated` | yes | `YYYY-MM-DD`. Set it to the date of the latest valid change to the listing. |
 
 Do **not** add any other fields. In particular, do not add:
 
@@ -97,7 +97,7 @@ A feature must be a real difference from the upstream project at <https://github
 2. Create a branch from `v2`.
 3. Add one object to the `projects` array in `community/registry.json`.
 4. Use a unique `id` and fill in `branch`, `maintainer`, `repository`, `releases` and one or more `features` (at least one, no fixed count).
-5. For a new entry, put today's date in `lastUpdated` as a placeholder. The automation replaces it after merge.
+5. For a new entry, put today's date in `lastUpdated`.
 6. Run the local check:
 
    ```bash
@@ -105,8 +105,7 @@ A feature must be a real difference from the upstream project at <https://github
    ```
 
 7. Commit and open a pull request targeting `v2`. Select the **Community Registry** pull request template.
-8. Wait for CI and a maintainer review. CI checks the structure, links, feature count and date format.
-9. After merge, GitHub Actions updates `lastUpdated`.
+8. Wait for a maintainer review. Maintainers check the structure, links, feature count and date format.
 
 Example commands:
 
@@ -127,7 +126,7 @@ git push origin community/add-my-fork
 
 1. Find your entry by `id`.
 2. Change only your entry.
-3. Do **not** change `lastUpdated`. The automation updates it when the entry's content actually changes.
+3. Update `lastUpdated` to the date of the latest valid change when the entry's content actually changes.
 4. Do not modify other projects.
 5. Run `npm run community:validate`.
 6. Open a pull request targeting `v2` with the Community Registry template.
@@ -155,15 +154,13 @@ git push origin community/add-my-fork
 
 Use two-space indentation and keep the trailing newline so diffs stay readable.
 
-## Automation and review
+## Review
 
-- Pull request validation runs read-only. It does not receive write permission or secrets.
-- The validator script is taken from the base branch, not from the pull request, so the pull request only supplies data. The bootstrap pull request that introduces the validator is the only exception: a maintainer-authored bootstrap pull request may use its own copy, and external pull requests fail until the validator exists on the base branch.
-- After a merge to `v2`, a separate job compares the merged file with the previous version.
-- New projects and projects whose other fields changed receive the merge date.
+- Maintainers review pull requests manually. There is no CI validation workflow for registry changes.
+- Contributors run `npm run community:validate` locally before opening a pull request.
+- New projects and projects whose other fields changed should use the date of the latest valid change in `lastUpdated`.
 - Projects whose content did not change keep their existing `lastUpdated`.
 - Other projects are never touched.
-- The job uses the repository's `GITHUB_TOKEN`; no personal access token is required.
 - `lastUpdated` is not a code-release date and does not prove that a project is active.
 
 ## Instructions for AI Agents
@@ -186,7 +183,7 @@ Use it when the user asks you to register the current Fork in the Community Fork
 8. Read the existing `community/registry.json`.
 9. Check whether the project is already listed by `id`.
 10. Add or update only the current project's entry. Do not overwrite other entries.
-11. Do not modify `lastUpdated`. The automation owns it.
+11. Update `lastUpdated` to the date of the latest valid change when the entry's content changes.
 12. Run the local validation:
 
     ```bash
@@ -229,7 +226,7 @@ Keep the diff minimal. The only intended data change is the current project's en
 - [ ] The Releases URL is correct and matches the repository.
 - [ ] The maintainer information is accurate.
 - [ ] I added at least one real fork-specific feature, using the actual number of distinct changes without splitting or inventing content.
-- [ ] I did not edit `lastUpdated` for an existing entry (new entries use today's date as a placeholder).
+- [ ] I set `lastUpdated` to the date of the latest valid change when the entry's content changed.
 - [ ] I did not modify other projects.
 - [ ] I have the right to submit this project information.
 - [ ] I read the disclaimers above.
