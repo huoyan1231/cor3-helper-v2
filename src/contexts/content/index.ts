@@ -425,15 +425,35 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
         // abort a run that started after this one timed out.
         const requestId = crypto.randomUUID();
         const payload = timeoutMs === undefined ? { requestId } : { requestId, timeoutMs };
-        void game.request('game.solveMinigame', payload, z.unknown(), 190000).then((result) => {
-            if (!result.ok) {
-                // The main-world solver may still be running after a bridge
-                // timeout. Release its session so the next job is not
-                // rejected with "another minigame run is already active".
+        // Always answer this tab message. `return true` promises an async reply;
+        // if the bridge rejects (e.g. its window channel closes during a page
+        // reload) and sendResponse is never called, Chrome reports
+        // "A listener indicated an asynchronous response by returning true, but
+        // the message channel closed before a response was received" and the
+        // background loses the solver result. Reply with a structured failure
+        // instead so the caller can distinguish a broken reply from a real
+        // solver answer.
+        void game.request('game.solveMinigame', payload, z.unknown(), 190000).then(
+            (result) => {
+                if (!result.ok) {
+                    // The main-world solver may still be running after a bridge
+                    // timeout. Release its session so the next job is not
+                    // rejected with "another minigame run is already active".
+                    void game.request('game.cancelMinigame', { requestId }, z.unknown(), 10000);
+                }
+                sendResponse(result);
+            },
+            (error: unknown) => {
                 void game.request('game.cancelMinigame', { requestId }, z.unknown(), 10000);
-            }
-            sendResponse(result);
-        });
+                sendResponse({
+                    ok: false,
+                    error: {
+                        code: 'SOLVER_REPLY_BROKEN',
+                        message: error instanceof Error ? error.message : String(error),
+                    },
+                });
+            },
+        );
         return true;
     }
     if (type === 'V2_CANCEL_MINIGAME') {
