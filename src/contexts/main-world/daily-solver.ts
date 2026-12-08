@@ -18,13 +18,17 @@ const ERROR_LABELS: Record<string, string> = {
     STATUS_BAD: '/status parameter is incorrect',
 };
 
-/** Layout is not required: a background/throttled page can have zero client rects. */
+/**
+ * Style visibility is only a preference for ranking candidate buttons. A hidden
+ * or throttled background tab can report stale computed styles (display:none /
+ * visibility:hidden) for elements that are present and clickable, so the solver
+ * gates on DOM presence like v1's `waitForEl`. Never use this as a hard gate.
+ */
 export function isStyleVisible(style: Readonly<{ display: string; visibility: string }>): boolean {
     return style.display !== 'none' && style.visibility !== 'hidden';
 }
 
-function isVisible(element: Element | null): boolean {
-    if (!element) return false;
+function stylePreferred(element: Element): boolean {
     try {
         return isStyleVisible(getComputedStyle(element));
     } catch {
@@ -38,33 +42,58 @@ function click(element: Element | null): boolean {
     return true;
 }
 
+/** v1 parity: wait for DOM presence via MutationObserver, not computed styles. */
+function waitForPredicate(find: () => Element | null, timeoutMs: number): Promise<Element | null> {
+    const immediate = find();
+    if (immediate) return Promise.resolve(immediate);
+    return new Promise((resolve) => {
+        let timer: ReturnType<typeof setTimeout>;
+        const finish = (element: Element | null): void => {
+            observer.disconnect();
+            clearTimeout(timer);
+            resolve(element);
+        };
+        const observer = new MutationObserver(() => {
+            if (abort) {
+                finish(null);
+                return;
+            }
+            const found = find();
+            if (found) finish(found);
+        });
+        observer.observe(document.body ?? document.documentElement, { childList: true, subtree: true, attributes: true });
+        timer = setTimeout(() => finish(null), timeoutMs);
+    });
+}
+
 async function waitFor(selector: string, timeoutMs = 8000): Promise<Element | null> {
-    const started = Date.now();
-    while (Date.now() - started < timeoutMs) {
-        if (abort) return null;
-        const element = document.querySelector(selector);
-        if (element && isVisible(element)) return element;
-        await sleep(100);
-    }
-    return null;
+    return waitForPredicate(() => document.querySelector(selector), timeoutMs);
+}
+
+/**
+ * Pick a matching action button by DOM presence, preferring style-visible
+ * matches only as a tie-breaker. Extracted so the v1 background parity rule
+ * (presence wins over computed style) is testable without a DOM.
+ */
+export function pickActionButton<T extends Element>(
+    direct: T | null,
+    candidates: readonly T[],
+    pattern: RegExp,
+    isPreferred: (element: T) => boolean,
+): T | null {
+    if (direct) return direct;
+    const matches = candidates.filter((element) => pattern.test((element.textContent ?? '').trim()));
+    return matches.find(isPreferred) ?? matches[0] ?? null;
 }
 
 function actionButton(pattern: RegExp): Element | null {
     const direct = document.querySelector('.go190644802');
-    if (isVisible(direct)) return direct;
-    return [...document.querySelectorAll('button, [role="button"]')]
-        .find((element) => isVisible(element) && pattern.test((element.textContent ?? '').trim())) ?? null;
+    const candidates = [...document.querySelectorAll('button, [role="button"]')];
+    return pickActionButton(direct, candidates, pattern, stylePreferred);
 }
 
 async function waitForActionButton(pattern: RegExp, timeoutMs = 8000): Promise<Element | null> {
-    const started = Date.now();
-    while (Date.now() - started < timeoutMs) {
-        if (abort) return null;
-        const button = actionButton(pattern);
-        if (button) return button;
-        await sleep(100);
-    }
-    return null;
+    return waitForPredicate(() => actionButton(pattern), timeoutMs);
 }
 
 export function analyzeLogLine(rawText: string): string[] {
@@ -140,7 +169,6 @@ async function closeWindows(): Promise<void> {
         }
         const closeButton = [...document.querySelectorAll('button, [role="button"]')]
             .find((element) => {
-                if (!isVisible(element)) return false;
                 const text = (element.textContent ?? '').trim().toUpperCase();
                 return text === 'CLOSE' || text === '关闭';
             });
@@ -153,10 +181,7 @@ async function closeWindows(): Promise<void> {
 }
 
 function dailyUiVisible(): boolean {
-    return Boolean(
-        [...document.querySelectorAll('[data-component-name="DailyOpsStartButton"], [data-component-name="DailyOpsTaskInfoTitle"], .log-entries, .log-entry, .pulse-timeline, .encoding-option, .code-input')]
-            .find((element) => isVisible(element)),
-    );
+    return document.querySelector('[data-component-name="DailyOpsStartButton"], [data-component-name="DailyOpsTaskInfoTitle"], .log-entries, .log-entry, .pulse-timeline, .encoding-option, .code-input') !== null;
 }
 
 async function openDailyOps(): Promise<boolean> {
@@ -170,16 +195,16 @@ async function openDailyOps(): Promise<boolean> {
     let tab: Element | null = null;
     for (const selector of selectors) {
         const candidate = document.querySelector(selector);
-        if (isVisible(candidate)) {
+        if (candidate) {
             tab = candidate;
             break;
         }
     }
     if (!tab) {
         // Selector names occasionally change between builds; fall back to the
-        // visible tab label instead of failing immediately.
+        // tab label instead of failing immediately.
         tab = [...document.querySelectorAll('[data-component-name^="TabBarItem-"]')]
-            .find((element) => isVisible(element) && /daily\s*ops|每日行动|日常行动/i.test(element.textContent ?? '')) ?? null;
+            .find((element) => /daily\s*ops|每日行动|日常行动/i.test(element.textContent ?? '')) ?? null;
     }
     if (!tab) return false;
     click(tab);
@@ -187,7 +212,7 @@ async function openDailyOps(): Promise<boolean> {
     if (dailyUiVisible()) return true;
     const section = await waitFor('.game-center-grid button:nth-child(2)', 4000)
         ?? [...document.querySelectorAll('.game-center-grid button')]
-            .find((element) => isVisible(element) && /daily\s*ops|每日行动|日常行动/i.test(element.textContent ?? ''))
+            .find((element) => /daily\s*ops|每日行动|日常行动/i.test(element.textContent ?? ''))
         ?? null;
     if (section) {
         click(section);
@@ -206,14 +231,13 @@ function detectPuzzle(): 'log' | 'signal' | null {
     if (/system log integrity|system log|log integrity|系统日志完整性|日志完整性/i.test(title)) return 'log';
     if (/signal|信号/i.test(title)) return 'signal';
     // The title can lag behind the rendered puzzle, so fall back to its DOM.
-    if ([...document.querySelectorAll('.log-entries, .log-entry')].some((element) => isVisible(element))) return 'log';
-    if ([...document.querySelectorAll('.pulse-timeline, .encoding-option, .code-input')].some((element) => isVisible(element))) return 'signal';
+    if (document.querySelector('.log-entries, .log-entry')) return 'log';
+    if (document.querySelector('.pulse-timeline, .encoding-option, .code-input')) return 'signal';
     return null;
 }
 
 function puzzleRunning(): boolean {
-    return [...document.querySelectorAll('.log-entries, .log-entry, .pulse-timeline, .encoding-option, .code-input')]
-        .some((element) => isVisible(element));
+    return document.querySelector('.log-entries, .log-entry, .pulse-timeline, .encoding-option, .code-input') !== null;
 }
 
 async function startTask(): Promise<boolean> {
