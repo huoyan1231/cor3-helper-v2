@@ -51,7 +51,7 @@ npm run build:min
 
 ## 发布
 
-发布由 tag 驱动：GitHub Actions 只发布 Chrome 版 `COR3 Helper <version>.zip`。Firefox 构建会用 `web-ext sign --channel unlisted --approval-timeout 0` 提交到 AMO 审核，不等待签名文件返回，因此审核不会阻塞发布；GitHub Release 不附带签名 Firefox XPI 或 `firefox-updates.json`，Firefox manifest 也不声明 `browser_specific_settings.gecko.update_url`。Firefox 用户请从 AMO 安装。手动触发时可勾选 `use_latest_commit`，用所选分支的最新 commit 构建，但仍发布到输入的 tag；也可勾选 `skip_firefox_submit` 完全跳过向 AMO 提交 Firefox XPI（push tag 触发时始终提交）。
+发布由 tag 驱动：GitHub Actions 会发布 Chrome 版 `COR3 Helper <version>.zip`，以及经过签名的 Firefox 版 `COR3 Helper Firefox <version>.xpi`。Firefox 构建声明 `browser_specific_settings.gecko.update_url`，每次发布还会上传带签名 XPI 地址和 SHA256 的 `firefox-updates.json`，让 Firefox 从 GitHub Release 自动更新。AMO 版本号唯一，每次发布都必须使用新版本号。手动触发时可勾选 `use_latest_commit`，用所选分支的最新 commit 构建，但仍发布到输入的 tag；也可勾选 `skip_firefox_submit` 完全跳过 Firefox 签名、更新清单与附件，只发布 Chrome ZIP（push tag 触发时始终签名并发布 Firefox）。
 
 ```bash
 npm run bump -- 2.1.0
@@ -59,7 +59,7 @@ git push origin v2
 git push origin v2.1.0
 ```
 
-建议使用 `npm run bump`，它会同步语义版本、versionCode、`update.json`、构建、提交与 tag。tag 必须等于 `v<version>`。Chrome 保留稳定扩展 key；Firefox 使用 `browser_specific_settings.gecko.id`，最低版本为 `121.0`，并需要仓库 secrets `AMO_API_KEY` / `AMO_API_SECRET` 来提交构建到 AMO；缺少 secrets 时发布会在提交前失败。
+建议使用 `npm run bump`，它会同步语义版本、versionCode、`update.json`、构建、提交与 tag。tag 必须等于 `v<version>`。Chrome 保留稳定扩展 key；Firefox 使用 `browser_specific_settings.gecko.id`，最低版本为 `121.0`，并需要仓库 secrets `AMO_API_KEY` / `AMO_API_SECRET` 进行签名；缺少 secrets 时发布会在签名前失败。
 
 ## 常用命令
 

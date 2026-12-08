@@ -6,6 +6,7 @@ const V2 = __dirname;
 const ROOT = __dirname;
 const CHROME_DIST = path.join(ROOT, 'dist');
 const FIREFOX_DIST = path.join(ROOT, 'dist-firefox');
+const FIREFOX_UPDATE_URL = 'https://github.com/huoyan1231/cor3-helper-v2/releases/latest/download/firefox-updates.json';
 const pkg = JSON.parse(fs.readFileSync(path.join(V2, 'package.json'), 'utf8'));
 const versionName = (process.env.COR3_VERSION_NAME || '').trim() || pkg.version;
 
@@ -80,6 +81,7 @@ function writeManifest(target, dist) {
             gecko: {
                 id: 'cor3-helper@huoyan1231.github.io',
                 strict_min_version: '121.0',
+                update_url: FIREFOX_UPDATE_URL,
                 data_collection_permissions: {
                     required: ['none'],
                 },
