@@ -1,11 +1,11 @@
 {
     "name": "cor3-helper",
-    "version": "2.6.2",
+    "version": "2.6.3",
     "private": true,
     "description": "COR3 Helper 2.0 — Chrome/Firefox extension for cor3.gg",
     "cor3Fork": {
         "releaseLabel": "huoyan1231",
-        "versionCode": 408
+        "versionCode": 409
     },
     "engines": {
         "node": ">=24"
