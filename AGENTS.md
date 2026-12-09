@@ -198,6 +198,7 @@ Workspace warm cache:
 Decrypt loadout power:
 
 - `get.file.analysis.decryptPower` is the **currently equipped module's power**, not the file's required power. Do not feed it back as `requiredPower` unchanged: a targeted `strategy: 'best'` loadout keeps the current hardware when its power already meets that value, which can strand a file (e.g. `.12vvsh` encryption level `[20,24]`) one step below the threshold forever. When `canDecrypt=false` after a loadout and `decryptPower > 0`, `JobExecutionService` retries `beforeDecrypt` exactly once with `requiredPower = decryptPower + 1` so a stronger plan (better hardware for the same software) is considered, then re-reads the analysis; only a still-false result becomes `DECRYPT_POWER_INSUFFICIENT`. Keep this upgrade bounded to one attempt.
+- `pickDownloadFile()` chooses the downloaded file to decrypt: among same-base-name candidates it prefers a **concrete encrypted format** (e.g. `report_9351.eb54x`) over a generic encrypted container (`report_9351.enc` / `.bin`). `.enc`/`.bin` are containers, not decrypt formats; selecting a container makes `decryptFileType()` fall back to the condition's `.dat` and the job is skipped with `NO_SOFTWARE` even though the real `.eb54x` file is present with a matching module. Pass only the extension (not the full filename) to `isGenericEncryptedFileType()` — it normalizes `.enc`, not `report_9351.enc`. Keep exact file-id/type matches above this preference.
 
 Automatic page refresh:
 

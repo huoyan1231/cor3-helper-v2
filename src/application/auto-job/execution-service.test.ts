@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { JobOffer } from '../../domains/jobs/model.js';
-import { JobExecutionService, type JobCompletionHook } from './execution-service.js';
+import { JobExecutionService, pickDownloadFile, type JobCompletionHook } from './execution-service.js';
 import type { JobActionPort } from './job-actions.js';
 import type { JobStateRecorderPort } from './job-state-recorder.js';
 import type { MarketCompletionStorePort } from './market-completion.js';
@@ -1676,5 +1676,33 @@ describe('JobExecutionService Complete classification', () => {
         }
         expect(fake.calls.filter((call) => call === 'complete')).toHaveLength(1);
         expect(lifecycle.transitions.at(-1)).toBe('unknown');
+    });
+});
+
+describe('pickDownloadFile', () => {
+    const files = [
+        { id: 'container', name: 'report_9351.enc', isEncrypted: true },
+        { id: 'concrete', name: 'report_9351.eb54x', isEncrypted: true },
+    ];
+
+    it('prefers a concrete encrypted format over a generic .enc container with the same base name', () => {
+        const picked = pickDownloadFile(files, {
+            fileInfo: { id: 'container', name: 'report_9351.enc' },
+            refs: [],
+            expectedType: '.dat',
+            preferredName: 'f',
+        });
+        expect(picked?.id).toBe('concrete');
+    });
+
+    it('keeps an exact type match on a generic container when no concrete match exists', () => {
+        const onlyContainer = [{ id: 'enc', name: 'report_9351.enc', isEncrypted: true }];
+        const picked = pickDownloadFile(onlyContainer, {
+            fileInfo: null,
+            refs: [],
+            expectedType: '.enc',
+            preferredName: 'report_9351.enc',
+        });
+        expect(picked?.id).toBe('enc');
     });
 });

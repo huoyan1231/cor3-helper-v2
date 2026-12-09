@@ -1,9 +1,9 @@
-import { DECRYPT_CONDITION_TYPES, decryptFileType, isServerlessJob, type JobOffer } from '../../domains/jobs/model.js';
+import { DECRYPT_CONDITION_TYPES, decryptFileType, isGenericEncryptedFileType, isServerlessJob, type JobOffer } from '../../domains/jobs/model.js';
 import { isServerTargetMissingMessage } from '../../domains/jobs/errors.js';
 import type { GameError } from '../game/ports.js';
 import { err, ok, type Result } from '../../kernel/result.js';
 import type { JobExecutionPort, JobReward } from './runner.js';
-import { conditionsOf, fileReferencesFromConditions, ipsFromConditions, type DownloadFile, type FileAnalysis, type JobActionPort } from './job-actions.js';
+import { conditionsOf, fileReferencesFromConditions, ipsFromConditions, type DownloadFile, type FileAnalysis, type FileReference, type JobActionPort } from './job-actions.js';
 import type { MinigamePort } from './minigame-port.js';
 import type { JobStateRecorderPort, JobStateSession } from './job-state-recorder.js';
 import type { JobStateStorePort } from './job-state-port.js';
@@ -442,28 +442,12 @@ export class JobExecutionService implements JobExecutionPort {
         const files = listing.value;
         const refs = fileReferencesFromConditions(job, DECRYPT_CONDITION_TYPES);
         const expectedType = decryptFileType(job, preferredName)?.toLowerCase() ?? null;
-        const matchesExpectedType = (file: DownloadFile): boolean =>
-            expectedType === null || file.name.toLowerCase().endsWith(expectedType);
-        // The job condition names the *decrypted* file (for example
-        // `export_9724.txt`) while the downloaded file is still encrypted and
-        // has a different suffix (`export_9724.ab52p`). Match on the base name
-        // from every available reference and prefer the encrypted file.
-        const baseCandidates = new Set<string>();
-        for (const name of [job.fileInfo?.name, preferredName, ...refs.map((ref) => ref.name)]) {
-            if (typeof name === 'string' && name.length > 0) baseCandidates.add(baseName(name));
-        }
-        const matchesBaseName = (file: DownloadFile): boolean => baseCandidates.has(baseName(file.name));
-        const target =
-            files.find((file) => job.fileInfo?.id === file.id && matchesExpectedType(file))
-            ?? files.find((file) => refs.some((ref) => ref.fileId === file.id) && matchesExpectedType(file))
-            ?? files.find((file) => job.fileInfo?.name !== undefined && job.fileInfo.name === file.name && matchesExpectedType(file))
-            ?? files.find((file) => refs.some((ref) => ref.name !== undefined && ref.name === file.name) && matchesExpectedType(file))
-            ?? files.find((file) => matchesBaseName(file) && file.isEncrypted === true)
-            ?? files.find((file) => matchesBaseName(file) && matchesExpectedType(file))
-            ?? files.find((file) => matchesBaseName(file))
-            ?? files.find((file) => file.isEncrypted && matchesExpectedType(file))
-            ?? files.find((file) => file.isNew && matchesExpectedType(file))
-            ?? (expectedType === null ? files.at(-1) : undefined);
+        const target = pickDownloadFile(files, {
+            fileInfo: job.fileInfo ?? null,
+            refs,
+            expectedType,
+            preferredName,
+        });
         if (!target) {
             this.trace?.('No downloaded file matched the job', {
                 jobId: job.id,
@@ -471,7 +455,6 @@ export class JobExecutionService implements JobExecutionPort {
                 preferredName: preferredName ?? null,
                 fileInfo: job.fileInfo ?? null,
                 refs,
-                baseCandidates: [...baseCandidates],
                 available: files.map((file) => file.name),
             });
             return err({
@@ -1184,4 +1167,48 @@ function requiresDecrypt(job: JobOffer): boolean {
 
 function baseName(name: string): string {
     return name.replace(/\.[^.]+$/, '');
+}
+
+/** Selection input for {@link pickDownloadFile}. */
+export type DownloadFilePickInput = {
+    readonly fileInfo: { readonly id?: unknown; readonly name?: unknown } | null | undefined;
+    readonly refs: readonly FileReference[];
+    readonly expectedType: string | null;
+    readonly preferredName: string | undefined;
+};
+
+/**
+ * Pick the downloaded file to decrypt. Concrete encrypted formats (for example
+ * `.eb54x`) win over generic `.enc`/`.bin` containers with the same base name:
+ * a job can leave both in the Downloads folder, and planning a loadout from the
+ * container's guessed `.dat` type skips the job with NO_SOFTWARE.
+ */
+export function pickDownloadFile(files: readonly DownloadFile[], input: DownloadFilePickInput): DownloadFile | undefined {
+    const { fileInfo, refs, expectedType, preferredName } = input;
+    const matchesExpectedType = (file: DownloadFile): boolean =>
+        expectedType === null || file.name.toLowerCase().endsWith(expectedType);
+    const baseCandidates = new Set<string>();
+    for (const name of [fileInfo?.name, preferredName, ...refs.map((ref) => ref.name)]) {
+        if (typeof name === 'string' && name.length > 0) baseCandidates.add(baseName(name));
+    }
+    const matchesBaseName = (file: DownloadFile): boolean => baseCandidates.has(baseName(file.name));
+    const isConcreteFormat = (file: DownloadFile): boolean => {
+        const dot = file.name.lastIndexOf('.');
+        const extension = dot >= 0 ? file.name.slice(dot) : file.name;
+        return !isGenericEncryptedFileType(extension);
+    };
+    return files.find((file) => fileInfo?.id === file.id && matchesExpectedType(file))
+        ?? files.find((file) => refs.some((ref) => ref.fileId === file.id) && matchesExpectedType(file))
+        ?? files.find((file) => fileInfo?.name !== undefined && fileInfo.name === file.name && matchesExpectedType(file))
+        ?? files.find((file) => refs.some((ref) => ref.name !== undefined && ref.name === file.name) && matchesExpectedType(file))
+        ?? files.find((file) => matchesBaseName(file) && file.isEncrypted === true && isConcreteFormat(file))
+        ?? files.find((file) => matchesBaseName(file) && file.isEncrypted === true)
+        ?? files.find((file) => matchesBaseName(file) && matchesExpectedType(file) && isConcreteFormat(file))
+        ?? files.find((file) => matchesBaseName(file) && matchesExpectedType(file))
+        ?? files.find((file) => matchesBaseName(file) && isConcreteFormat(file))
+        ?? files.find((file) => matchesBaseName(file))
+        ?? files.find((file) => file.isEncrypted && matchesExpectedType(file) && isConcreteFormat(file))
+        ?? files.find((file) => file.isEncrypted && matchesExpectedType(file))
+        ?? files.find((file) => file.isNew && matchesExpectedType(file))
+        ?? (expectedType === null ? files.at(-1) : undefined);
 }
