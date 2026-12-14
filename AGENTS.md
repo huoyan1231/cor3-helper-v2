@@ -103,6 +103,10 @@ Daily ops state loading:
 
 - `useDaily()` loads both `autoDailyStatus` and `dailyView` on mount. `dailyView` reads the persisted `v2.dailyOpsCache` first, so the Auto Daily "Today" card and Overview timers show the saved claimed/unclaimed state immediately instead of flashing "unclaimed" until a later poll. The 15 s poll runs on the automation and overview pages regardless of the Auto Daily switch, since `daily` is an independent view model.
 
+Auto Jobs market freshness:
+
+- `AUTO_JOBS_MARKET_TTL_MS` is 10 minutes. A `ready`/`popup-open` pass reuses a successful future-reset market for that window instead of refreshing every minute; the stale-jobs watchdog uses the same 10-minute limit. The 15-second TTL inside a market-reset window and the 60-minute scheduled `autoJobsIntervalMinutes` default are unchanged. Failed market fetches still retry inside the same operation after 3-5 s / 6-8 s.
+
 Auth status display:
 
 - `useSettings()` polls `auth.status` every 15 s in addition to the initial load, because `ChromeTabAuthAdapter.status()` queries the live game tab. The content script emits `game.readiness` on every game page load (manual reload or Auto Refresh), and `usePortalEvents` calls `reloadAuth` on that event so the top-right auth tag updates immediately. The toolbar `WelcomeApp` has the same 15 s poll plus `game.readiness` subscription. The tag remains clickable via `refreshSession` in `SidePanelApp`.

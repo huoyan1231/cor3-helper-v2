@@ -79,8 +79,8 @@ export interface AutoJobsStatus {
 }
 
 const AUTO_JOBS_MIN_INTERVAL_MS = 15_000;
-/** Idle per-market freshness window; a recent game push or refresh is reused. */
-const AUTO_JOBS_MARKET_TTL_MS = 60_000;
+/** Idle per-market freshness window; a recent game push or refresh is reused for 10 minutes. */
+const AUTO_JOBS_MARKET_TTL_MS = 10 * 60_000;
 /** Around a market reset, refresh more often so new claimable jobs appear fast. */
 const AUTO_JOBS_RESET_WINDOW_MS = 2 * 60_000;
 const AUTO_JOBS_RESET_TTL_MS = 15_000;
@@ -563,7 +563,7 @@ export class AutoJobsCoordinator {
     } {
         const snapshot = this.snapshot;
         const staleLimitMs = Math.max(
-            AUTO_JOBS_MARKET_TTL_MS * 2,
+            AUTO_JOBS_MARKET_TTL_MS,
             Math.min(intervalMinutes * 60_000, AUTO_JOBS_STALE_JOBS_FORCE_MS),
         );
         const targets: JobMarketDefinition[] = [];

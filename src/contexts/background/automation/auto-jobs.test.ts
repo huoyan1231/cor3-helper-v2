@@ -341,6 +341,38 @@ describe('AutoJobsCoordinator per-market freshness', () => {
         expect(made.markets.syncAll).not.toHaveBeenCalled();
         expect(made.coordinator.lastSkipReasonText()).toBe('snapshot-fresh');
     });
+
+    it('uses a ten-minute freshness window for future markets', async () => {
+        const now = 2_000_000;
+        const made = makeCoordinator({ helperMode: false, autoJobsEnabled: true, autoFinishEnabled: false }, now);
+        (made.networkOps.enqueue as ReturnType<typeof vi.fn>).mockImplementation(async (_request: unknown, run: () => Promise<unknown>) => ({ ok: true, value: await run() }));
+        (made.markets.syncAll as ReturnType<typeof vi.fn>).mockImplementation(async () => ({ jobs: [], markets: [] }));
+        const future = new Date(now + 3_600_000).toISOString();
+        const publishWithHomeAge = (ageMs: number): void => {
+            made.coordinator.publishSnapshot({
+                at: 1,
+                jobs: [],
+                markets: JOB_MARKETS.map((market) => ({
+                    marketKey: market.key,
+                    label: market.label,
+                    ok: true,
+                    skipped: 0,
+                    resetAt: future,
+                    updatedAt: market.key === 'home' ? now - ageMs : now,
+                })),
+            });
+        };
+
+        publishWithHomeAge(9 * 60_000);
+        await made.coordinator.ensureInfo('scheduled', true, 1);
+        expect(made.markets.syncAll).not.toHaveBeenCalled();
+        expect(made.coordinator.lastSkipReasonText()).toBe('snapshot-fresh');
+
+        publishWithHomeAge(10 * 60_000);
+        await made.coordinator.ensureInfo('scheduled', true, 1);
+        const targets = (made.markets.syncAll as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[2] as readonly { key: string }[] | undefined;
+        expect(targets?.map((market) => market.key)).toEqual(['home']);
+    });
 });
 
 describe('AutoJobsCoordinator reset completion', () => {
