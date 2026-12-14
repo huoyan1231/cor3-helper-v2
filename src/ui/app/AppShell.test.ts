@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildNavPages, buildNavigationPages, navArrowState } from './AppShell.js';
+import { buildNavPages, buildNavigationPages, navArrowState, shouldRedirectFromRemovedNavPage } from './AppShell.js';
 
 const pages = (helper: boolean, developer: boolean) => buildNavigationPages('en', helper, developer).map(([page]) => page);
 
@@ -9,27 +9,27 @@ describe('buildNavPages', () => {
     it('hides Wings of Mars by default and places it right after Auto Refresh when shown', () => {
         const hidden = buildNavPages({ ...base, hideWingsOfMars: true });
         expect(hidden.map(([page]) => page)).toEqual([
-            'overview', 'progress', 'automation', 'game', 'autoRefresh', 'settings', 'faq', 'community',
+            'overview', 'progress', 'automation', 'game', 'autoRefresh', 'settings',
         ]);
 
         const shown = buildNavPages({ ...base, hideWingsOfMars: false });
         const order = shown.map(([page]) => page);
         expect(order).toEqual([
-            'overview', 'progress', 'automation', 'game', 'autoRefresh', 'droneMission', 'settings', 'faq', 'community',
+            'overview', 'progress', 'automation', 'game', 'autoRefresh', 'droneMission', 'settings',
         ]);
         expect(order.indexOf('droneMission')).toBe(order.indexOf('autoRefresh') + 1);
     });
 
-    it('uses the localized names for Wings of Mars, FAQ and Branch', () => {
+    it('uses the localized name for Wings of Mars and omits removed tabs', () => {
         const shown = buildNavPages({ ...base, language: 'en', hideWingsOfMars: false });
         expect(shown.find(([page]) => page === 'droneMission')?.[1]).toBe('Wings of Mars');
-        expect(shown.find(([page]) => page === 'faq')?.[1]).toBe('FAQ');
-        expect(shown.find(([page]) => page === 'community')?.[1]).toBe('Branch');
+        expect(shown.some(([page]) => page === 'faq')).toBe(false);
+        expect(shown.some(([page]) => page === 'community')).toBe(false);
 
         const shownZh = buildNavPages({ ...base, language: 'zh', hideWingsOfMars: false });
         expect(shownZh.find(([page]) => page === 'droneMission')?.[1]).toBe('火星之翼');
-        expect(shownZh.find(([page]) => page === 'faq')?.[1]).toBe('常见问题');
-        expect(shownZh.find(([page]) => page === 'community')?.[1]).toBe('分支');
+        expect(shownZh.some(([page]) => page === 'faq')).toBe(false);
+        expect(shownZh.some(([page]) => page === 'community')).toBe(false);
     });
 
     it('still respects helper and developer mode visibility', () => {
@@ -38,27 +38,37 @@ describe('buildNavPages', () => {
         expect(order).not.toContain('automation');
         expect(order).toContain('developer');
         expect(order.indexOf('droneMission')).toBe(order.indexOf('autoRefresh') + 1);
-        expect(order.indexOf('community')).toBe(order.indexOf('developer') - 1);
+        expect(order[order.length - 1]).toBe('developer');
+        expect(order).not.toContain('faq');
+        expect(order).not.toContain('community');
     });
 });
 
 describe('buildNavigationPages', () => {
-    it('puts FAQ after Settings and Branch before Developer', () => {
+    it('ends with settings unless developer mode is enabled', () => {
         expect(pages(false, true)).toEqual([
-            'overview', 'progress', 'automation', 'game', 'autoRefresh', 'settings', 'faq', 'community', 'developer',
+            'overview', 'progress', 'automation', 'game', 'autoRefresh', 'settings', 'developer',
         ]);
     });
 
     it('hides Automation and Developer when they are disabled', () => {
         expect(pages(true, false)).toEqual([
-            'overview', 'progress', 'game', 'autoRefresh', 'settings', 'faq', 'community',
+            'overview', 'progress', 'game', 'autoRefresh', 'settings',
         ]);
     });
 
     it('uses the selected language for the labels', () => {
-        const entries = buildNavigationPages('zh', false, false);
-        expect(entries.find(([page]) => page === 'faq')?.[1]).toBe('常见问题');
-        expect(entries.find(([page]) => page === 'community')?.[1]).toBe('分支');
+        const entries = buildNavigationPages('zh', false, false, false);
+        expect(entries.find(([page]) => page === 'droneMission')?.[1]).toBe('火星之翼');
+    });
+});
+
+describe('shouldRedirectFromRemovedNavPage', () => {
+    it('matches retired FAQ and Branch pages only', () => {
+        expect(shouldRedirectFromRemovedNavPage('faq')).toBe(true);
+        expect(shouldRedirectFromRemovedNavPage('community')).toBe(true);
+        expect(shouldRedirectFromRemovedNavPage('settings')).toBe(false);
+        expect(shouldRedirectFromRemovedNavPage('overview')).toBe(false);
     });
 });
 

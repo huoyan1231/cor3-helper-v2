@@ -3,7 +3,7 @@ import type { PopupPortal } from '../../application/popup/portal.js';
 import type { SettingsV1 } from '../../contracts/storage.js';
 import type { WorkspaceBootstrap } from '../../contracts/workspace-bootstrap.js';
 import { LanguageProvider } from '../i18n-context.js';
-import { AppShell, type PopupPage } from './AppShell.js';
+import { AppShell, shouldRedirectFromRemovedNavPage, type PopupPage } from './AppShell.js';
 import { useAutoFinish } from './hooks/useAutoFinish.js';
 import { useAutoJobs } from './hooks/useAutoJobs.js';
 import { useAutoRefresh } from './hooks/useAutoRefresh.js';
@@ -248,6 +248,10 @@ export function SidePanelApp({
     useEffect(() => {
         if (shouldRedirectFromDroneMission(settings.settings, activePage)) setActivePage('game');
     }, [settings.settings, activePage]);
+
+    useEffect(() => {
+        if (shouldRedirectFromRemovedNavPage(activePage)) setActivePage('overview');
+    }, [activePage]);
 
     useEffect(() => {
         if (!pageChangeNotified.current) {

@@ -49,7 +49,7 @@ Firefox does not implement `chrome.sidePanel`. Browser-specific capability check
 Community / Branch registry:
 
 - `community/registry.json` is the only data source for third-party fork listings. Validate external data with `communityRegistryViewSchema` at the bridge boundary and reject unsafe URLs; entries are not official or audited builds.
-- `community` is a workspace page alongside fork `autoRefresh`, settings-gated `droneMission`, and `faq`. Navigation order is `... settings, faq, community, [developer]`; helper mode still hides Automation/Developer and `hideWingsOfMars` still controls Wings of Mars.
+- The `community` registry is retained as data and a persisted workspace page, but the Branch and FAQ tabs are no longer shown. Navigation order is `... settings, [developer]`; a saved `community` or `faq` page falls back to `overview`. Helper mode still hides Automation/Developer and `hideWingsOfMars` still controls Wings of Mars.
 - Use `npm run community:validate` / `npm run community:test` for registry changes. Fork identity and Firefox build rules are unaffected.
 
 ### Documentation sync rule
@@ -167,7 +167,7 @@ Upstream `v2` merge (2026-12-04, through v2.0.17):
 Upstream `v2` merge (2026-12-07, through v2.0.18 / v2.1.0):
 
 - Fork identity remains authoritative: `version: 2.6.0`, `releaseLabel: huoyan1231`, `cor3Fork.versionCode` and `bump.mjs`. Upstream's `build` / `bump:build` identity and separate build counter are not adopted; this merge commit increments `versionCode` by one.
-- Adopt upstream's FAQ page (`nav.faq`, `docs/faq.md`, `src/ui/faq-content.ts`, `FaqPage`) and navigable overflow arrows. `WORKSPACE_PAGES` includes `faq`, and `popup.css` keeps the scroll container/arrow styles; fork `autoRefresh` and settings-driven `droneMission` visibility stay in the same nav order.
+- Adopt upstream's FAQ page (`nav.faq`, `docs/faq.md`, `src/ui/faq-content.ts`, `FaqPage`) and navigable overflow arrows. `WORKSPACE_PAGES` includes `faq`, and `popup.css` keeps the scroll container/arrow styles; fork `autoRefresh` and settings-driven `droneMission` visibility stay in the same nav order. The FAQ tab was later hidden from navigation (2026-12-14), with the page type retained only for persisted-view compatibility.
 - Adopt independent `mercDecisionAutoEnabled` / `droneDecisionAutoEnabled` settings, Terminal Hack solver bound, minigame trace/stuck notices and helper-mode snapshot/restore. Fork invariants stay authoritative: repair-payment failures never switch auto repair or Auto Drone off, helper-mode hard lock, credit/active waits, 30-second lease retry, settled/endsAt guards and automation switches disabled only by local toggle work.
 - Upstream's 35-second market/loadout page commands require outer bridge timeouts too: `V2_FETCH_MARKET`, `V2_REQUEST_MARKET_JOBS`, `V2_MARKET_OPTIONS` and `V2_LOADOUT_GET` use 40 seconds; `V2_DRONE_BUILD_REFRESH` uses 20 seconds. Do not let any command with page-side work over 15 seconds fall back to the default timeout.
 

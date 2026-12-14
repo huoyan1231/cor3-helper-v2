@@ -36,8 +36,6 @@ export function buildNavPages({ language, helperMode, developerMode, hideWingsOf
         ['autoRefresh', t(language, 'nav.autoRefresh')],
         ...(hideWingsOfMars ? [] : [['droneMission', t(language, 'nav.droneMission')] as const]),
         ['settings', t(language, 'nav.settings')],
-        ['faq', t(language, 'nav.faq')],
-        ['community', t(language, 'nav.community')],
         ...(developerMode ? [['developer', t(language, 'nav.developer')] as const] : []),
     ];
 }
@@ -50,6 +48,11 @@ export function buildNavigationPages(
     hideWingsOfMars = true,
 ): readonly (readonly [PopupPage, string])[] {
     return buildNavPages({ language, helperMode, developerMode, hideWingsOfMars });
+}
+
+/** Retired tabs stay in the persisted page union so old saved views can be normalized. */
+export function shouldRedirectFromRemovedNavPage(page: PopupPage): boolean {
+    return page === 'faq' || page === 'community';
 }
 
 export interface AppShellProps {
