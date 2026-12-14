@@ -22,6 +22,8 @@ import { MarketCacheStore } from '../../../infrastructure/storage/market-cache-s
 import { FeatureAvailabilityStore } from '../../../infrastructure/storage/feature-availability-store.js';
 import { ExpeditionConfigCacheStore } from '../../../infrastructure/storage/expedition-config-cache-store.js';
 import { DroneDataCacheStore } from '../../../infrastructure/storage/drone-data-cache-store.js';
+import { InventoryCacheStore } from '../../../infrastructure/storage/inventory-cache-store.js';
+import { LoadoutCacheStore } from '../../../infrastructure/storage/loadout-cache-store.js';
 import { DroneBuildSnapshotStore } from '../../../infrastructure/storage/drone-build-snapshot-store.js';
 import { AutomationStateStore } from '../../../infrastructure/storage/automation-state-store.js';
 import { AutoPageRefreshStateStore } from '../../../infrastructure/storage/auto-page-refresh-state-store.js';
@@ -97,6 +99,8 @@ export interface CoreRuntime {
         readonly featureAvailability: FeatureAvailabilityStore;
         readonly expeditionConfigCache: ExpeditionConfigCacheStore;
         readonly droneDataCache: DroneDataCacheStore;
+        readonly loadoutCache: LoadoutCacheStore;
+        readonly inventoryCache: InventoryCacheStore;
         readonly droneBuildSnapshot: DroneBuildSnapshotStore;
         readonly automationState: AutomationStateStore;
         readonly autoPageRefresh: AutoPageRefreshStateStore;
@@ -239,6 +243,8 @@ export function createCoreRuntime(): CoreRuntime {
         featureAvailability: new FeatureAvailabilityStore(storageArea),
         expeditionConfigCache: new ExpeditionConfigCacheStore(storageArea),
         droneDataCache: new DroneDataCacheStore(storageArea),
+        loadoutCache: new LoadoutCacheStore(storageArea, undefined, logger),
+        inventoryCache: new InventoryCacheStore(storageArea, undefined, logger),
         droneBuildSnapshot: new DroneBuildSnapshotStore(storageArea),
         automationState: new AutomationStateStore(storageArea),
         autoPageRefresh: new AutoPageRefreshStateStore(storageArea),

@@ -35,6 +35,8 @@ function deps(overrides: Partial<ConstructorParameters<typeof WorkspaceBootstrap
         marketProgress: async () => ({
             home: { marketId: 'market-home', marketName: 'Home', credits: 10, reputation: null },
         }),
+        loadoutCache: async () => null,
+        inventoryCache: async () => null,
         ...overrides,
     };
 }
@@ -52,6 +54,8 @@ describe('WorkspaceBootstrapService', () => {
         expect(snapshot.autoJobs?.markets[0]?.marketKey).toBe('home');
         expect(snapshot.daily?.currentStreak).toBe(2);
         expect(snapshot.marketProgress.home?.marketName).toBe('Home');
+        expect(snapshot.loadout).toBeNull();
+        expect(snapshot.inventory).toBeNull();
         expect((fake.store as ReturnType<typeof store>).value).toEqual(snapshot);
     });
 
@@ -64,6 +68,8 @@ describe('WorkspaceBootstrapService', () => {
             autoJobs: null,
             daily: null,
             marketProgress: { home: { marketId: 'market-home', marketName: 'Old home', credits: 1, reputation: null } },
+            loadout: null,
+            inventory: null,
         };
         const fake = deps({
             store: store(previous),
@@ -78,6 +84,47 @@ describe('WorkspaceBootstrapService', () => {
         expect(snapshot.daily).toBeNull();
         expect(snapshot.marketProgress.home?.marketName).toBe('Home');
         expect(snapshot.at).toBe(1_700_000_000_000);
+    });
+
+    it('projects cached loadout and inventory views', async () => {
+        const cachedLoadout = { capturedAt: 123, ownedHardware: 4, ownedSoftware: 2 } as unknown as import('../../application/loadout/view.js').LoadoutView;
+        const cachedInventory = { summary: { items: 7 }, items: [], sortingTableItems: 0 } as unknown as import('../popup/portal.js').InventoryView;
+        const fake = deps({
+            loadoutCache: async () => cachedLoadout,
+            inventoryCache: async () => cachedInventory,
+        });
+        const service = new WorkspaceBootstrapService(fake);
+
+        const snapshot = await service.refresh();
+
+        expect(snapshot.loadout).toBe(cachedLoadout);
+        expect(snapshot.inventory).toBe(cachedInventory);
+    });
+
+    it('keeps cached loadout and inventory when their reads fail', async () => {
+        const previous: WorkspaceBootstrap = {
+            at: 1,
+            settings: settingsV1Schema.parse({}),
+            auth: null,
+            network: null,
+            autoJobs: null,
+            daily: null,
+            marketProgress: {},
+            loadout: { capturedAt: 1 } as unknown as import('../../application/loadout/view.js').LoadoutView,
+            inventory: { summary: { items: 1 } } as unknown as import('../popup/portal.js').InventoryView,
+        };
+        const fake = deps({
+            store: store(previous),
+            loadoutCache: async () => { throw new Error('storage down'); },
+            inventoryCache: async () => { throw new Error('storage down'); },
+            logger: { warn: vi.fn() },
+        });
+        const service = new WorkspaceBootstrapService(fake);
+
+        const snapshot = await service.refresh();
+
+        expect(snapshot.loadout).toEqual(previous.loadout);
+        expect(snapshot.inventory).toEqual(previous.inventory);
     });
 
     it('returns null when the store cannot be read', async () => {

@@ -58,7 +58,11 @@ export function registerLoadoutHandlers(server: CoreRuntime['server'], deps: Loa
     server.register('loadout.view', z.object({}).strict(), async () => {
         const runtime = await game.loadoutAdapter.get();
         if (!runtime.ok) return { ok: false, error: { code: runtime.error.code, message: runtime.error.message } };
-        return ok(buildLoadoutView(runtime.value));
+        const view = buildLoadoutView(runtime.value);
+        // Persist the last successful view so a freshly opened panel can paint
+        // cached equipment before the game-tab refresh completes.
+        void core.stores.loadoutCache.set(view);
+        return ok(view);
     });
     server.register('loadout.dump', z.object({}).strict(), async () => {
         const dump = await game.loadoutAdapter.dump();

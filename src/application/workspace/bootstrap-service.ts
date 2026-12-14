@@ -1,3 +1,5 @@
+import type { LoadoutView } from '../loadout/view.js';
+import type { InventoryView } from '../popup/portal.js';
 import type { AutoJobsSnapshot } from '../../contracts/auto-jobs.js';
 import type { NetworkMapSummary } from '../../contracts/network-summary.js';
 import type { AuthStatus, SettingsV1 } from '../../contracts/storage.js';
@@ -19,6 +21,8 @@ export interface WorkspaceBootstrapDeps {
     readonly autoJobs: () => AutoJobsSnapshot | null;
     readonly daily: () => Promise<DailyOpsState | null>;
     readonly marketProgress: () => Promise<Record<string, MarketOptionsView>>;
+    readonly loadoutCache: () => Promise<LoadoutView | null>;
+    readonly inventoryCache: () => Promise<InventoryView | null>;
     readonly logger?: { warn(scope: string, message: string, data?: unknown): void };
 }
 
@@ -53,12 +57,14 @@ export class WorkspaceBootstrapService {
     async refresh(): Promise<WorkspaceBootstrap> {
         const previous = await this.read();
         const fallback = previous ?? EMPTY_WORKSPACE_BOOTSTRAP;
-        const [settings, auth, network, daily, marketProgress] = await Promise.all([
+        const [settings, auth, network, daily, marketProgress, loadout, inventory] = await Promise.all([
             settle(() => this.deps.settings.get(), fallback.settings),
             settle(() => this.deps.auth.status(), fallback.auth),
             settle(() => this.deps.network(), fallback.network),
             settle(() => this.deps.daily(), fallback.daily),
             settle(() => this.deps.marketProgress(), fallback.marketProgress),
+            settle(() => this.deps.loadoutCache(), fallback.loadout),
+            settle(() => this.deps.inventoryCache(), fallback.inventory),
         ]);
         let autoJobs: AutoJobsSnapshot | null = null;
         try {
@@ -77,6 +83,8 @@ export class WorkspaceBootstrapService {
             autoJobs,
             daily,
             marketProgress,
+            loadout,
+            inventory,
         };
         try {
             await this.deps.store.set(snapshot);

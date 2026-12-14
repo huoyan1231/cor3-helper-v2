@@ -417,6 +417,8 @@ export function createAutomationRuntime(core: CoreRuntime, game: GameRuntime): A
             return result.ok ? result.value : null;
         },
         marketProgress: marketBootstrapProgress,
+        loadoutCache: () => core.stores.loadoutCache.get(),
+        inventoryCache: () => core.stores.inventoryCache.get(),
         logger,
     });
 

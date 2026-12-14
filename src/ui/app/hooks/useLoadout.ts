@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { LoadoutView, PopupPortal } from '../../../application/popup/portal.js';
 import type { TranslateSource } from '../../i18n-context.js';
 import type { LoadoutFeedback } from '../../pages/LoadoutPage.js';
@@ -27,9 +27,10 @@ export interface LoadoutState {
     readonly unequipLoadoutSoftware: (moduleConfigId: string) => Promise<void>;
 }
 
-export function useLoadout(portal: PopupPortal, tt: TranslateSource): LoadoutState {
-    const [loadout, setLoadout] = useState<LoadoutView | null>(null);
-    const [loadoutStatus, setLoadoutStatus] = useState('Loadout not loaded');
+export function useLoadout(portal: PopupPortal, tt: TranslateSource, initial: LoadoutView | null = null): LoadoutState {
+    const [loadout, setLoadout] = useState<LoadoutView | null>(initial);
+    const loadoutRef = useRef<LoadoutView | null>(initial);
+    const [loadoutStatus, setLoadoutStatus] = useState(initial ? 'Cached loadout — refreshing' : 'Loadout not loaded');
     const [loadoutFeedback, setLoadoutFeedback] = useState<LoadoutFeedback | null>(null);
     const [loadoutAbility, setLoadoutAbility] = useState<'HACK' | 'DECRYPT' | 'SEARCH'>('HACK');
     const [loadoutTarget, setLoadoutTarget] = useState('');
@@ -42,8 +43,13 @@ export function useLoadout(portal: PopupPortal, tt: TranslateSource): LoadoutSta
         try {
             const response = await portal.loadoutView();
             if (response.ok) {
+                loadoutRef.current = response.value;
                 setLoadout(response.value);
                 setLoadoutStatus(tt('{hardware} hardware / {software} software owned', { hardware: response.value.ownedHardware, software: response.value.ownedSoftware }));
+            } else if (loadoutRef.current) {
+                // Keep a cached view visible; a refresh failure only means the
+                // displayed equipment may be stale.
+                setLoadoutStatus(tt('Cached loadout — refresh failed'));
             } else {
                 setLoadoutStatus(tt('Loadout load failed'));
                 setLoadoutFeedback({ scope: 'general', message: response.error.message, tone: 'error' });

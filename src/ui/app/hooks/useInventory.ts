@@ -3,6 +3,7 @@ import type {
     InventoryItemView,
     InventoryPreviewResult,
     InventorySummary,
+    InventoryView,
     PopupPortal,
 } from '../../../application/popup/portal.js';
 import type { SpecialistPurchase, SpecialistState } from '../../../domains/specialists/model.js';
@@ -51,9 +52,10 @@ export interface InventoryState {
     readonly sortInventory: (mode: 'smart' | 'compact') => Promise<void>;
 }
 
-export function useInventory(portal: PopupPortal, tt: TranslateSource): InventoryState {
-    const [inventory, setInventory] = useState<InventorySummary | null>(null);
-    const [inventoryItems, setInventoryItems] = useState<readonly InventoryItemView[]>([]);
+export function useInventory(portal: PopupPortal, tt: TranslateSource, initial: InventoryView | null = null): InventoryState {
+    const [inventory, setInventory] = useState<InventorySummary | null>(initial?.summary ?? null);
+    const [inventoryItems, setInventoryItems] = useState<readonly InventoryItemView[]>(initial?.items ?? []);
+    const inventoryRef = useRef<InventoryView | null>(initial);
     const [inventoryFilter, setInventoryFilter] = useState('');
     const [specialists, setSpecialists] = useState<SpecialistState | null>(null);
     const [specialistError, setSpecialistError] = useState<string | null>(null);
@@ -62,14 +64,14 @@ export function useInventory(portal: PopupPortal, tt: TranslateSource): Inventor
     const [sellAllExceptMilkPreview, setSellAllExceptMilkPreview] = useState<InventoryPreviewResult | null>(null);
     const [sellingGroupKey, setSellingGroupKey] = useState<string | null>(null);
     const sellingGroupKeyRef = useRef<string | null>(null);
-    const [inventoryStatus, setInventoryStatus] = useState('Inventory not loaded');
     const [inventoryBusy, setInventoryBusy] = useState(false);
     const [inventorySorting, setInventorySorting] = useState(false);
     const [specialistBusy, setSpecialistBusy] = useState(false);
     const [sellTier, setSellTier] = useState<InventorySellTier>('COMMON');
     const [sellTag, setSellTag] = useState<InventorySellTag>('none');
     const [sellPreview, setSellPreview] = useState<InventoryPreviewResult | null>(null);
-    const [sortingTableItems, setSortingTableItems] = useState(0);
+    const [sortingTableItems, setSortingTableItems] = useState(initial?.sortingTableItems ?? 0);
+    const [inventoryStatus, setInventoryStatus] = useState(initial ? 'Cached warehouse — refreshing' : 'Inventory not loaded');
     // The backend owns the renewal alarm; the panel only polls its status.
     const stashRenew = useStashRenew(portal, true);
 
@@ -104,6 +106,7 @@ export function useInventory(portal: PopupPortal, tt: TranslateSource): Inventor
             setSpecialistError(specialistResponse.error.message);
         }
         if (view.ok) {
+            inventoryRef.current = view.value;
             setInventory(view.value.summary);
             setInventoryItems(view.value.items);
             setSortingTableItems(view.value.sortingTableItems);
@@ -112,6 +115,10 @@ export function useInventory(portal: PopupPortal, tt: TranslateSource): Inventor
             setSellAllExceptMilkConfirm(false);
             setSellAllExceptMilkPreview(null);
             setInventoryStatus('');
+        } else if (inventoryRef.current) {
+            // Keep the cached warehouse visible; a refresh failure only means
+            // the displayed data may be stale.
+            setInventoryStatus('Cached warehouse — refresh failed');
         } else {
             setInventoryStatus(view.error.message);
         }

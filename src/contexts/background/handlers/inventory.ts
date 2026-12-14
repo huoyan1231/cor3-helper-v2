@@ -46,7 +46,7 @@ export function registerInventoryHandlers(server: CoreRuntime['server'], deps: I
     server.register('inventory.view', z.object({}).strict(), async () => {
         const stash = await readWithRetry(() => game.inventoryAdapter.getStash(), 3);
         if (!stash.ok) return { ok: false, error: { code: stash.error.code, message: stash.error.message } };
-        return ok({
+        const view = {
             summary: {
                 items: stash.value.items.length,
                 gridWidth: stash.value.gridWidth ?? null,
@@ -63,7 +63,11 @@ export function registerInventoryHandlers(server: CoreRuntime['server'], deps: I
             },
             items: stash.value.items.map(mapInventoryItemView),
             sortingTableItems: stash.value.sortingTable?.items?.length ?? 0,
-        });
+        };
+        // Persist the last successful view so a freshly opened panel can paint
+        // cached warehouse data before the game-tab refresh completes.
+        void core.stores.inventoryCache.set(view);
+        return ok(view);
     });
     server.register('inventory.previewFilter', inventoryBatchSellSchema, async (filter) => {
         const result = await game.inventoryFilterSell.previewFilter(filter);

@@ -347,14 +347,15 @@ export function LoadoutPage({
     if (!loadout) {
         return (
             <section class="v2-card">
-                <p class="v2-muted">{tr(status)}</p>
-                <p class="v2-muted">{tr('Loadout data is not available yet.')}</p>
+                <p class="v2-muted">{tr(status || 'Loadout data is not available yet.')}</p>
+                <p class="v2-muted">{tr('Open the game tab once to load equipment data; it will be cached for next time.')}</p>
             </section>
         );
     }
 
     return (
         <section class="v2-card">
+            {status ? <p class="v2-muted v2-stash-status">{tr(status)}</p> : null}
             <LoadoutFeedbackLine feedback={feedback} scope="general" />
 
             <details

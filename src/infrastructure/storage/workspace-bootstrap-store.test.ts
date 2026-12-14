@@ -18,6 +18,8 @@ const snapshot: WorkspaceBootstrap = {
         streakBonus: null,
     },
     marketProgress: {},
+    loadout: null,
+    inventory: null,
 };
 
 describe('WorkspaceBootstrapStore', () => {

@@ -117,7 +117,7 @@ export function SidePanelApp({
         setJobReport: jobs.setJobReport,
         updatePanelOpen: settings.updatePanelOpen,
     });
-    const inventory = useInventory(portal, settings.tt);
+    const inventory = useInventory(portal, settings.tt, initialBootstrap?.inventory ?? null);
     // Kept at the composition root so the WS snapshot survives tab switches;
     // the DroneMissionPanel only renders while its tab is active.
     const droneMission = useDroneMissionTracker(portal, settings, inventory.inventoryItems, inventory.loadInventory);
@@ -126,7 +126,7 @@ export function SidePanelApp({
         setInventoryStatus: inventory.setInventoryStatus,
         loadInventory: inventory.loadInventory,
     });
-    const loadout = useLoadout(portal, settings.tt);
+    const loadout = useLoadout(portal, settings.tt, initialBootstrap?.loadout ?? null);
     const expeditionPanelOpen = settings.panelOpen['auto-expedition'] ?? false;
     const drone = useDrone(portal, {
         activePage,
