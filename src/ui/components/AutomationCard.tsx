@@ -68,7 +68,7 @@ export function AutomationCard({
         >
             <span />
         </button>
-    ) : !persistentSwitch && !available && onEnable ? (
+    ) : !persistentSwitch && !enabled && onEnable ? (
         <button
             type="button"
             class="v2-switch"
@@ -85,6 +85,8 @@ export function AutomationCard({
         </button>
     ) : null;
 
+    // Availability only drives styling and the non-persistent enable switch;
+    // every card stays collapsible even while its feature is disabled.
     return (
         <PanelCard
             title={title}
@@ -95,7 +97,7 @@ export function AutomationCard({
             defaultOpen={defaultOpen}
             expanded={open}
             onOpenChange={setOpen}
-            collapsible={available}
+            collapsible
             controls={switchControl}
         >
             {children}

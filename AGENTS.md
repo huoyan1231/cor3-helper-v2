@@ -196,6 +196,10 @@ Automation switch responsiveness:
 - `isAutoJobsSwitchDisabled()` and `isAutoDroneSwitchDisabled()` are the single gating helpers. `useDrone` keeps `autoDroneToggleBusy` separate from `droneBusy`: the latter still guards refresh, manual run and event decision buttons. Do not route view-loading or background-running flags back into the switch disabled state.
 - Background `disable()` for Auto Jobs and Auto Drone is intentionally safe during a run (settings update plus alarm clear/cancel request), so the UI guard does not need to wait for a cycle to finish.
 
+Automation card collapse:
+
+- Every `AutomationCard` is collapsible even when its feature switch is off. `alwaysAvailable`/`enabled` now only drive the availability style and the non-persistent header enable switch; they must never force a card body to stay expanded or hide the collapse button. Persistent-switch cards keep the enable/disable control in the header so it remains reachable while collapsed.
+
 Auto Jobs report freshness:
 
 - `AutoFinish.last` is persisted and restored on background startup. It must not override a newer `AutoJobsSnapshot`: `selectShownJobReport()` prefers a live Auto Finish run, then a last report only when its timestamp is at least as new as `snapshotAt`, otherwise it falls back to the current snapshot. Do not copy the persisted `last` report into the manual `jobReport` on load.
