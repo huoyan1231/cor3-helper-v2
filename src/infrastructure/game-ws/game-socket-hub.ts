@@ -4,8 +4,10 @@ import { rawMarketSnapshotSchema, type RawMarketSnapshot } from '../../contracts
 import { normalizeSaiFile, normalizeSaiFiles, type SaiFileEntry } from '../../contracts/sai.js';
 import type { GameError } from '../../application/game/ports.js';
 import { mapDroneEvent } from '../../application/drone/map.js';
+import { PushSnapshot } from './push-snapshot.js';
 import { isGameReady, type GameReadiness } from '../../contracts/game-readiness.js';
 import { err, ok, type Result } from '../../kernel/result.js';
+import { z } from 'zod';
 
 interface PendingMap {
     readonly resolve: (map: RawNetworkMap) => void;
@@ -18,6 +20,33 @@ interface PendingRequest {
     readonly reject: (error: Error) => void;
     readonly timer: number;
     readonly bypassCooldown: boolean;
+    socket?: WebSocket;
+    readonly requestData?: unknown;
+    readonly decrypt?: { readonly fileId: string; reply?: GameResponse };
+}
+
+const minigameStartSchema = z.object({
+    token: z.string().nullish(),
+    lockExpiresAt: z.union([z.number().finite(), z.string()]).nullish(),
+    fileId: z.string().nullish(),
+    type: z.string().optional(),
+});
+
+export function readDecryptMinigameStart(data: unknown, fileId: string, now: number): GameResponse | null {
+    const parsed = minigameStartSchema.safeParse(data);
+    if (!parsed.success || (parsed.data.fileId && parsed.data.fileId !== fileId)) return null;
+    const { token, lockExpiresAt, type } = parsed.data;
+    if (token) return { data: undefined, error: undefined };
+    if (typeof lockExpiresAt === 'string' || typeof lockExpiresAt === 'number') {
+        const until = typeof lockExpiresAt === 'number'
+            ? lockExpiresAt
+            : Date.parse(lockExpiresAt);
+        if (Number.isFinite(until) && until > now) {
+            return { data: undefined, error: { code: 'MINIGAME_LOCKED', message: 'Game reported a minigame lock', lockExpiresAt: until } };
+        }
+    }
+    if (!lockExpiresAt && type) return { data: undefined, error: undefined };
+    return null;
 }
 
 interface PendingStash {
@@ -118,6 +147,22 @@ function looksLikeStash(value: unknown): boolean {
     const entry = value as { items?: unknown; stash?: unknown };
     if (Array.isArray(entry.items)) return true;
     return Boolean(entry.stash && typeof entry.stash === 'object' && Array.isArray((entry.stash as { items?: unknown }).items));
+}
+
+/**
+ * A sorting table with a non-zero height or items is open. Sorting while it is
+ * open can fail on current game builds, so the hub closes it first.
+ */
+export function stashSortingTableState(value: unknown): { readonly open: boolean; readonly items: number } {
+    if (!value || typeof value !== 'object') return { open: false, items: 0 };
+    const root = value as { sortingTable?: unknown; stash?: unknown };
+    const nested = root.stash && typeof root.stash === 'object' ? root.stash as { sortingTable?: unknown } : null;
+    const table = root.sortingTable ?? nested?.sortingTable;
+    if (!table || typeof table !== 'object') return { open: false, items: 0 };
+    const entry = table as { height?: unknown; items?: unknown };
+    const items = Array.isArray(entry.items) ? entry.items.length : 0;
+    const height = typeof entry.height === 'number' ? entry.height : 0;
+    return { open: height > 0 || items > 0, items };
 }
 
 function looksLikeMailState(value: unknown): boolean {
@@ -234,6 +279,8 @@ interface QueuedFrame {
     readonly action: string;
     readonly frame: string;
     readonly networkMap: boolean;
+    readonly socket: WebSocket;
+    readonly pending?: PendingRequest;
     readonly deadline: number;
     /**
      * Force maintenance is a v1-parity special case: its searches keep flowing
@@ -252,8 +299,6 @@ const RATE_LIMIT_MAX_COOLDOWN_MS = 60_000;
 const RATE_LIMIT_STRIKE_WINDOW_MS = 60_000;
 /** Bound the outgoing queue so a long rate-limit window cannot grow forever. */
 const MAX_QUEUED_FRAMES = 50;
-/** Retry flush while no game socket is open (v1 requeued in this situation too). */
-const QUEUE_RETRY_MS = 4_000;
 const DEFAULT_FRAME_DEADLINE_MS = 15_000;
 
 function isRateLimitError(value: unknown): boolean {
@@ -301,14 +346,14 @@ declare global {
 
 export function gameError(error: unknown, fallback: string): GameError {
     if (error && typeof error === 'object') {
-        const candidate = error as { code?: unknown; message?: unknown; retryAt?: unknown; lockExpiresAt?: unknown };
+        const candidate = error as { code?: unknown; message?: unknown; retryAt?: unknown; lockExpiresAt?: unknown; unconfirmed?: unknown };
         const serverCode = typeof candidate.code === 'string' ? candidate.code : null;
         return {
             code: serverCode ?? fallback,
             message: typeof candidate.message === 'string' ? candidate.message : fallback,
             // A fallback code is synthesized locally; it is not proof that the
             // server rejected the command, so the result stays unconfirmed.
-            ...(serverCode === null ? { unconfirmed: true } : {}),
+            ...(serverCode === null || candidate.unconfirmed === true ? { unconfirmed: true } : {}),
             ...(typeof candidate.retryAt === 'number' ? { retryAt: candidate.retryAt } : {}),
             ...(typeof candidate.lockExpiresAt === 'number' ? { lockExpiresAt: candidate.lockExpiresAt } : {}),
         };
@@ -361,6 +406,14 @@ export function interpretJobCommandResponse(
     return ok(response.data);
 }
 
+function responseMatchesRequest(requestData: unknown, responseData: unknown): boolean {
+    if (!requestData || typeof requestData !== 'object' || !responseData || typeof responseData !== 'object') return true;
+    const request = requestData as Record<string, unknown>;
+    const response = responseData as Record<string, unknown>;
+    return ['marketId', 'jobId', 'fileId', 'folderId'].every((field) =>
+        typeof request[field] !== 'string' || typeof response[field] !== 'string' || request[field] === response[field]);
+}
+
 /**
  * Game socket hub for the MAIN world.
  * It captures the page WebSocket, sends typed commands, and correlates responses
@@ -369,6 +422,7 @@ export function interpretJobCommandResponse(
  */
 export class GameSocketHub {
     private active: WebSocket | null = null;
+    private connectionGeneration = 0;
     private readonly sockets = new Map<WebSocket, SocketRecord>();
     private pendingMap: PendingMap | null = null;
     private pendingMapPromise: Promise<RawNetworkMap> | null = null;
@@ -380,7 +434,6 @@ export class GameSocketHub {
     private readonly expeditionDecisionCache: { readonly at: number; readonly value: unknown }[] = [];
     private pendingStash: PendingStash | null = null;
     private pendingMail: PendingMail | null = null;
-    private lastMailState: unknown = null;
     private pendingExpeditions: PendingRequest | null = null;
     private pendingExpeditionsFallback: { readonly data?: unknown; readonly error?: unknown } | null = null;
     private pendingExpeditionsFallbackTimer: number | null = null;
@@ -395,8 +448,9 @@ export class GameSocketHub {
     private token: string | null = null;
     private tokenExpiresAt: number | null = null;
     private joinedRooms = new Set<string>();
-    private lastDroneEvent: unknown = null;
-    private lastDroneCompleted: unknown = null;
+    private readonly mailState = new PushSnapshot();
+    private readonly droneEvent = new PushSnapshot();
+    private readonly droneCompleted = new PushSnapshot();
     private lastDroneBuildHistory: unknown = null;
     private lastDroneBuildPage: unknown = null;
     private droneBuildCapturedAt = 0;
@@ -820,11 +874,11 @@ export class GameSocketHub {
     }
 
     latestDroneEvent(): unknown {
-        return this.lastDroneEvent;
+        return this.droneEvent.get();
     }
 
     clearDroneEvent(): void {
-        this.lastDroneEvent = null;
+        this.droneEvent.clear();
     }
 
     latestMinigameLock(): number | null {
@@ -841,11 +895,11 @@ export class GameSocketHub {
     }
 
     latestDroneCompleted(): unknown {
-        return this.lastDroneCompleted;
+        return this.droneCompleted.get();
     }
 
     clearDroneCompleted(): void {
-        this.lastDroneCompleted = null;
+        this.droneCompleted.clear();
     }
 
     /** Snapshot of the 15-step drone-build quest captured from live frames. */
@@ -952,9 +1006,15 @@ export class GameSocketHub {
                 if (this.pendingMail?.timer !== timer) return;
                 this.pendingMail = null;
                 // Last resort: a previously pushed state is still better than
-                // failing auto-collect when the server ignores get.state.
-                if (this.lastMailState !== null) resolve(this.lastMailState);
-                else reject(new Error('Timed out waiting for mail data'));
+                // failing auto-collect when the server ignores get.state. Say so
+                // in the log, with the age, so a stale snapshot is visible.
+                const cachedMail = this.mailState.get();
+                if (cachedMail !== null) {
+                    this.notifyHost('warn', 'Mail state served from the last pushed snapshot', {
+                        cacheAgeMs: this.mailState.ageMs(),
+                    });
+                    resolve(cachedMail);
+                } else reject(new Error('Timed out waiting for mail data'));
             }, timeoutMs);
             this.pendingMail = { resolve, reject, timer };
             // Explicit state request; the response is a `mail get.state` event
@@ -994,6 +1054,32 @@ export class GameSocketHub {
         if (response instanceof Error) return err({ code: 'GAME_TIMEOUT', message: response.message });
         if (response.error) return err(gameError(response.error, 'GAME_STASH_MOVE_FAILED'));
         return ok(undefined);
+    }
+
+    /**
+     * Asks the game server to sort the stash container.
+     *
+     * The official action takes no parameters and the server returns the full
+     * stash state. `getStash` first so the stash room is joined and the current
+     * state is loaded before the irreversible request, matching the game client
+     * (which sorts from the warehouse page). If the sorting table is open, close
+     * it through the official action and wait for the gameplay block to clear.
+     */
+    async sortStash(timeoutMs = 120_000): Promise<Result<unknown, GameError>> {
+        const stash = await this.getStash();
+        if (!stash.ok) return stash;
+        const table = stashSortingTableState(stash.value);
+        if (table.open) {
+            this.notifyHost('info', 'Closing the game sorting table before stash sort', { items: table.items });
+            const closed = await this.request('stash', 'close.sorting-table', {}, 15000).catch((error) => error);
+            if (closed instanceof Error) return err({ code: 'STASH_CLOSE_TABLE_TIMEOUT', message: closed.message });
+            if (closed.error) return err(gameError(closed.error, 'GAME_STASH_CLOSE_TABLE_FAILED'));
+            await new Promise((resolve) => window.setTimeout(resolve, 5000));
+        }
+        const response = await this.request('stash', 'sort', {}, timeoutMs).catch((error) => error);
+        if (response instanceof Error) return err({ code: 'STASH_SORT_TIMEOUT', message: response.message });
+        if (response.error) return err(gameError(response.error, 'GAME_STASH_SORT_FAILED'));
+        return ok(response.data);
     }
 
     private joinRoom(room: string): Result<void, GameError> {
@@ -1085,6 +1171,7 @@ export class GameSocketHub {
         // trusting the set left behind by the previous socket.
         this.joinedRooms.clear();
         const previousUrl = sanitizeSocketUrl(this.active ? this.sockets.get(this.active)?.url ?? null : null);
+        if (this.active) this.resetConnectionState();
         this.active = ws;
         const nextUrl = sanitizeSocketUrl(ws ? this.sockets.get(ws)?.url ?? null : null);
         const now = Date.now();
@@ -1092,6 +1179,49 @@ export class GameSocketHub {
             this.lastActiveNoticeAt = now;
             this.notifyHost('info', 'Active game socket changed', { from: previousUrl, to: nextUrl });
         }
+    }
+
+    private resetConnectionState(): void {
+        this.connectionGeneration++;
+        if (this.sendTimer !== null) window.clearTimeout(this.sendTimer);
+        this.sendTimer = null;
+        this.sendQueue = [];
+        for (const pending of this.pendingRequests.values()) {
+            window.clearTimeout(pending.timer);
+            pending.resolve({
+                data: undefined,
+                error: pending.socket
+                    ? { code: 'GAME_DISCONNECTED', message: 'Game connection changed after sending the command', unconfirmed: true }
+                    : { code: 'GAME_NOT_SENT', message: 'Game connection changed before sending the command' },
+            });
+        }
+        this.pendingRequests.clear();
+
+        for (const pending of [this.pendingMap, this.pendingStash, this.pendingMail, this.pendingExpeditions]) {
+            if (!pending) continue;
+            window.clearTimeout(pending.timer);
+            pending.reject(new Error('Game connection changed while reading state'));
+        }
+        this.pendingMap = null;
+        this.pendingMapPromise = null;
+        this.pendingStash = null;
+        this.pendingMail = null;
+        this.pendingExpeditions = null;
+        this.clearExpeditionFallback();
+        this.mailState.clear();
+        this.droneEvent.clear();
+        this.droneCompleted.clear();
+        this.expeditionEventCache.clear();
+        this.expeditionDecisionCache.length = 0;
+        this.notifiedExpeditionDecisions.clear();
+        this.pendingMarketActions.clear();
+        this.marketCache.clear();
+        this.desktopOptions = null;
+        this.mapLoadedAt = null;
+        this.marketLoadedAt = null;
+        this.loadoutLoadedAt = null;
+        this.readyAt = null;
+        if (this.saiFiles.length > 0) this.setSaiFiles([]);
     }
 
     private hasOpenGameSocket(): boolean {
@@ -1118,7 +1248,7 @@ export class GameSocketHub {
         }
     }
 
-    private enqueueFrame(event: string, action: string, frame: string, networkMap: boolean, deadlineMs: number, bypassCooldown = false): boolean {
+    private enqueueFrame(event: string, action: string, frame: string, networkMap: boolean, deadlineMs: number, bypassCooldown = false, pending?: PendingRequest): boolean {
         const socket = this.activeGameSocket();
         if (!socket) {
             this.notifyHost('warn', 'No open game socket for command', { event, action });
@@ -1128,7 +1258,7 @@ export class GameSocketHub {
             const dropped = this.sendQueue.shift();
             if (dropped) this.notifyHost('warn', 'WebSocket send queue overflow', { dropped: `${dropped.event}:${dropped.action}` });
         }
-        this.sendQueue.push({ event, action, frame, networkMap, bypassCooldown, deadline: Date.now() + Math.max(1_000, deadlineMs) });
+        this.sendQueue.push({ event, action, frame, networkMap, socket, bypassCooldown, deadline: Date.now() + Math.max(1_000, deadlineMs), ...(pending ? { pending } : {}) });
         this.flushSendQueue();
         return true;
     }
@@ -1140,15 +1270,14 @@ export class GameSocketHub {
             const expired = this.sendQueue.shift();
             if (expired) this.notifyHost('debug', 'Dropped expired queued command', { key: `${expired.event}:${expired.action}` });
         }
-        const next = this.sendQueue[0];
-        if (!next) return;
+        if (this.sendQueue.length === 0) return;
         const socket = this.activeGameSocket();
         if (!socket) {
-            // Keep the frame alive for a short while so a reconnecting game
-            // socket can still receive it, but never past its deadline.
-            this.scheduleFlush(QUEUE_RETRY_MS);
+            this.setActive(null);
             return;
         }
+        const next = this.sendQueue[0];
+        if (!next || next.socket !== socket) return;
         let readyAt = this.lastSendAt + MIN_SEND_INTERVAL_MS;
         if (next.networkMap) readyAt = Math.max(readyAt, this.lastNetworkMapSendAt + NETWORK_MAP_SEND_INTERVAL_MS);
         if (!next.bypassCooldown && this.rateLimitedUntil > readyAt) readyAt = this.rateLimitedUntil;
@@ -1166,11 +1295,11 @@ export class GameSocketHub {
                 url: sanitizeSocketUrl(this.sockets.get(socket)?.url ?? null),
                 message: error instanceof Error ? error.message : String(error),
             });
-            this.active = null;
-            this.scheduleFlush(500);
+            this.setActive(null);
             return;
         }
         this.lastSendAt = now;
+        if (next.pending) next.pending.socket = socket;
         if (next.networkMap) this.lastNetworkMapSendAt = now;
         this.recordFrame('out', next.event, next.action, next.frame, sanitizeSocketUrl(this.sockets.get(socket)?.url ?? null));
         this.sendQueue.shift();
@@ -1260,11 +1389,11 @@ export class GameSocketHub {
         this.notifyHost('warn', 'Token expired; closing game sockets to force reconnect', { sockets: this.sockets.size });
         this.tokenExpiresAt = 0;
         this.authenticated = false;
+        this.setActive(null);
         for (const [ws, record] of this.sockets) {
             if (record.minigame) continue;
             try { ws.close(); } catch { /* ignore */ }
         }
-        this.active = null;
         this.socketOpen = false;
         this.mapLoadedAt = null;
         this.readyAt = null;
@@ -1555,9 +1684,10 @@ export class GameSocketHub {
 
     private request(event: string, action: string, data: unknown, timeoutMs: number, bypassCooldown = false): Promise<GameResponse> {
         const key = `${event}:${action}`;
+        const generation = this.connectionGeneration;
         const previous = this.requestChains.get(key);
         const next = (previous ? previous.then(() => undefined, () => undefined) : Promise.resolve())
-            .then(() => this.performRequest(event, action, data, timeoutMs, bypassCooldown));
+            .then(() => this.performRequest(event, action, data, timeoutMs, bypassCooldown, generation));
         let tracked: Promise<GameResponse>;
         tracked = next.finally(() => {
             if (this.requestChains.get(key) === tracked) this.requestChains.delete(key);
@@ -1566,21 +1696,37 @@ export class GameSocketHub {
         return tracked;
     }
 
-    private async performRequest(event: string, action: string, data: unknown, timeoutMs: number, bypassCooldown = false): Promise<GameResponse> {
+    private async performRequest(event: string, action: string, data: unknown, timeoutMs: number, bypassCooldown: boolean, generation: number): Promise<GameResponse> {
         const key = `${event}:${action}`;
         if (this.pendingRequests.has(key)) throw new Error(`Request already pending: ${key}`);
-        if (!(await this.waitForActiveSocket(4000))) throw new Error('No game WebSocket is available');
+        if (generation !== this.connectionGeneration || !await this.waitForActiveSocket(4000)) {
+            return { data: undefined, error: { code: 'GAME_NOT_SENT', message: 'No game WebSocket is available' } };
+        }
+        if (generation !== this.connectionGeneration) {
+            return { data: undefined, error: { code: 'GAME_NOT_SENT', message: 'Game connection changed before sending the command' } };
+        }
+        const fileId = key === 'desktop:decrypt.file' ? (data as { fileId?: unknown })?.fileId : undefined;
+        const decrypt: PendingRequest['decrypt'] = typeof fileId === 'string' ? { fileId } : undefined;
         return new Promise((resolve, reject) => {
             const timer = window.setTimeout(() => {
                 this.pendingRequests.delete(key);
                 this.dropQueued(event, action);
+                if (decrypt?.reply) {
+                    resolve(decrypt.reply);
+                    return;
+                }
+                if (!pending.socket) {
+                    resolve({ data: undefined, error: { code: 'GAME_NOT_SENT', message: 'The command expired before it was sent' } });
+                    return;
+                }
                 reject(new Error(`Timed out waiting for ${key}`));
             }, timeoutMs);
-            this.pendingRequests.set(key, { resolve, reject, timer, bypassCooldown });
-            if (!this.send(event, action, data, timeoutMs, bypassCooldown)) {
+            const pending: PendingRequest = { resolve, reject, timer, bypassCooldown, requestData: data, ...(decrypt ? { decrypt } : {}) };
+            this.pendingRequests.set(key, pending);
+            if (!this.send(event, action, data, timeoutMs, bypassCooldown, pending)) {
                 window.clearTimeout(timer);
                 this.pendingRequests.delete(key);
-                reject(new Error('No game WebSocket is available'));
+                resolve({ data: undefined, error: { code: 'GAME_NOT_SENT', message: 'No game WebSocket is available' } });
             }
         });
     }
@@ -1628,35 +1774,32 @@ export class GameSocketHub {
         }
         const originalSend = ws.send.bind(ws);
         ws.send = ((data: string | ArrayBufferLike | Blob | ArrayBufferView) => {
-            this.inspectOutgoing(data);
+            if (!minigame && (!this.active || this.active === ws)) this.inspectOutgoing(data);
             return originalSend(data as string | Blob | BufferSource);
         }) as typeof ws.send;
         ws.addEventListener('message', (event) => {
             record.lastActivityAt = Date.now();
-            if (!minigame) this.setActive(ws);
+            if (!minigame && !this.active && this.sockets.has(ws) && ws.readyState === WebSocket.OPEN) this.setActive(ws);
             void this.handleIncoming(event.data, ws);
         });
         ws.addEventListener('close', () => {
             const wasActive = this.active === ws;
             record.readyState = WebSocket.CLOSED;
             this.sockets.delete(ws);
-            if (wasActive) this.active = null;
-            const next = pickActiveSocket(this.sockets.values())?.ws ?? null;
-            if (next) this.setActive(next);
+            if (wasActive) this.setActive(pickActiveSocket(this.sockets.values())?.ws ?? null);
             this.socketOpen = this.hasOpenGameSocket();
             if (this.active === null) {
                 this.mapLoadedAt = null;
                 this.readyAt = null;
             }
-            if (!minigame && wasActive && this.saiFiles.length > 0) this.setSaiFiles([]);
             if (!minigame) this.notifyHost('info', 'Game socket closed', { url: sanitizeSocketUrl(url), remaining: this.sockets.size });
             this.notifyReadiness();
         });
     }
 
-    private send(name: string, action: string, data: unknown, deadlineMs = DEFAULT_FRAME_DEADLINE_MS, bypassCooldown = false): boolean {
+    private send(name: string, action: string, data: unknown, deadlineMs = DEFAULT_FRAME_DEADLINE_MS, bypassCooldown = false, pending?: PendingRequest): boolean {
         const frame = `42${JSON.stringify(['event', { event: { name, action }, data }])}`;
-        return this.enqueueFrame(name, action, frame, name === 'network-map', deadlineMs, bypassCooldown);
+        return this.enqueueFrame(name, action, frame, name === 'network-map', deadlineMs, bypassCooldown, pending);
     }
 
     private sendWithoutData(name: string, action: string, deadlineMs = DEFAULT_FRAME_DEADLINE_MS): boolean {
@@ -1671,6 +1814,18 @@ export class GameSocketHub {
         if (!frame) return;
         const { eventName, action, payload } = frame;
         this.recordFrame('in', eventName, action ?? '', text, sanitizeSocketUrl(this.sockets.get(ws)?.url ?? null));
+        if (ws !== this.active) return;
+        if (eventName === 'minigames' && action === 'start.minigame') {
+            const pending = this.pendingRequests.get('desktop:decrypt.file');
+            if (pending?.decrypt && pending.socket === ws) {
+                const result = readDecryptMinigameStart(payload.data, pending.decrypt.fileId, Date.now());
+                if (result) {
+                    window.clearTimeout(pending.timer);
+                    this.pendingRequests.delete('desktop:decrypt.file');
+                    pending.resolve(result);
+                }
+            }
+        }
         if (eventName === 'error') {
             const errorText = payloadErrorMessage(payload.error ?? payload.message ?? payload.data, '');
             // Keep the game's own error frames in the automation log. Without
@@ -1714,7 +1869,7 @@ export class GameSocketHub {
             const action = payload?.event?.action;
             const isStatePush = action === undefined || action === 'update.state' || action === 'get.state';
             if (isStatePush && payload?.data !== undefined && looksLikeMailState(payload.data)) {
-                this.lastMailState = payload.data;
+                this.mailState.set(payload.data);
                 const record = payload.data as { messages?: unknown };
                 this.notifyHost('debug', 'Mail state received', {
                     action: action ?? 'push',
@@ -1798,9 +1953,9 @@ export class GameSocketHub {
             }
         }
         if (eventName === 'drone-missions' && action === 'event') {
-            this.lastDroneEvent = mapDroneEvent(payload.data) ? payload.data : null;
+            this.droneEvent.set(mapDroneEvent(payload.data) ? payload.data : null);
         }
-        if (eventName === 'drone-missions' && action === 'completed') this.lastDroneCompleted = payload.data;
+        if (eventName === 'drone-missions' && action === 'completed') this.droneCompleted.set(payload.data);
         if (eventName === 'drone-build' && payload.data !== undefined) {
             // The frame text in frameLog is truncated, so cache the parsed
             // payload directly (same pattern as the drone event cache).
@@ -1832,7 +1987,7 @@ export class GameSocketHub {
             // so the warehouse expansion panel does not fall back to
             // "service unavailable" after a successful response.
             const pending = this.pendingRequests.get('specialists:get.state');
-            if (pending && payload?.data !== undefined && looksLikeSpecialistState(payload.data)) {
+            if (pending?.socket === ws && payload?.data !== undefined && looksLikeSpecialistState(payload.data)) {
                 window.clearTimeout(pending.timer);
                 this.pendingRequests.delete('specialists:get.state');
                 pending.resolve({ data: payload.data, error: payload.error });
@@ -1884,7 +2039,14 @@ export class GameSocketHub {
 
         const key = `${eventName}:${action}`;
         const pending = this.pendingRequests.get(key);
-        if (pending) {
+        if (pending?.socket === ws && responseMatchesRequest(pending.requestData, payload.data)) {
+            if (pending.decrypt) {
+                if (!payload.error) {
+                    // A desktop ACK can arrive before the separate game lock.
+                    pending.decrypt.reply = { data: payload.data, error: undefined };
+                    return;
+                }
+            }
             window.clearTimeout(pending.timer);
             this.pendingRequests.delete(key);
             pending.resolve({ data: payload.data, error: payload.error });

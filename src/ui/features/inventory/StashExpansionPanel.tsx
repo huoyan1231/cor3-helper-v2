@@ -68,6 +68,9 @@ export function StashExpansionPanel({
     const tr = useT();
     const [confirmKey, setConfirmKey] = useState<string | null>(null);
     const current = currentExpansion(specialists?.expansions ?? [], now);
+    const visibleOffers = current
+        ? specialists?.offers.filter((offer) => offer.level >= current.level) ?? []
+        : specialists?.offers ?? [];
     const phase = renewalPhase(current, now);
     const price = current ? renewalPrice(current, specialists?.offers ?? []) : null;
     const autoStatus = autoRenew.status;
@@ -175,14 +178,15 @@ export function StashExpansionPanel({
                 </div>
             ) : null}
 
-            {!specialistError && specialists && !specialists.available ? (
+            {!specialistError && specialists && !specialists.available && !current ? (
                 <p class="v2-muted">{tr('Warehouse expansion service is not available.')}</p>
             ) : null}
             {!specialistError && specialists === null ? (
                 <p class="v2-muted">{tr('Warehouse expansion data is not loaded.')}</p>
             ) : null}
 
-            <div class="v2-expansion-auto-renew">
+            {!compact ? <div class="v2-expansion-divider" aria-hidden="true" /> : null}
+            <div class={`v2-expansion-auto-renew${compact ? '' : ' is-plain'}`}>
                 <div>
                     <strong>{tr('Auto renew warehouse expansion')}</strong>
                     <p class="v2-muted">{tr('Renews the current level during its grace period.')}</p>
@@ -211,7 +215,7 @@ export function StashExpansionPanel({
                     {specialists.expansions.length === 0 && specialists.offers.length === 0 ? (
                         <p class="v2-muted">{tr('No warehouse expansion offers are available.')}</p>
                     ) : null}
-                    {specialists.offers.map((offer) => {
+                    {visibleOffers.map((offer) => {
                         const key = `${offer.kind}:${offer.level}:${offer.priceId}`;
                         const sameLevel = isSameLevelOffer(offer.level, current, now);
                         const disabled = offerIsDisabled(offer.level, current, now);

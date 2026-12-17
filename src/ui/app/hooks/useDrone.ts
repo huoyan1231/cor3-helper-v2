@@ -22,6 +22,8 @@ export interface DroneStatus {
     readonly droneBusy: boolean;
     readonly autoDroneToggleBusy: boolean;
     readonly autoDrone: AutoDroneStatus | null;
+    /** Last view refresh failure; cleared by the next successful load. */
+    readonly droneLoadError: string | null;
     readonly loadDrone: () => Promise<DroneState | null>;
     readonly autoRunDrone: () => Promise<void>;
     readonly respondDroneEvent: (eventId: string, optionId: string, missionId?: string) => Promise<string | null>;
@@ -33,6 +35,7 @@ export function useDrone(portal: PopupPortal, deps: DroneDeps): DroneStatus {
     const { activePage, expeditionPanelOpen, reloadSettings } = deps;
     const [drone, setDrone] = useState<DroneState | null>(null);
     const [droneBusy, setDroneBusy] = useState(false);
+    const [droneLoadError, setDroneLoadError] = useState<string | null>(null);
     const [autoDroneToggleBusy, setAutoDroneToggleBusy] = useState(false);
     const [autoDrone, setAutoDrone] = useState<AutoDroneStatus | null>(null);
     const [autoDroneInterval, setAutoDroneInterval] = useState(5);
@@ -40,7 +43,14 @@ export function useDrone(portal: PopupPortal, deps: DroneDeps): DroneStatus {
     const loadDrone = useCallback(async (): Promise<DroneState | null> => {
         setDroneBusy(true);
         const response = await portal.droneView();
-        if (response.ok) setDrone(response.value);
+        if (response.ok) {
+            setDrone(response.value);
+            setDroneLoadError(null);
+        } else {
+            // Keep the last state on screen but say it is stale: silently
+            // swallowing this left the panel showing old data forever.
+            setDroneLoadError(response.error.message);
+        }
         setDroneBusy(false);
         return response.ok ? response.value : null;
     }, [portal]);
@@ -99,6 +109,7 @@ export function useDrone(portal: PopupPortal, deps: DroneDeps): DroneStatus {
     return {
         drone,
         droneBusy,
+        droneLoadError,
         autoDroneToggleBusy,
         autoDrone,
         loadDrone,

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ok } from '../../../kernel/result.js';
+import { DRONE_EXPEDITION_PROFILE } from '../../../domains/expeditions/profiles.js';
 import type { CoreRuntime } from '../composition/core.js';
 import type { GameRuntime } from '../composition/game.js';
 import type { AutomationRuntime } from '../composition/automation.js';
@@ -14,7 +15,26 @@ export interface DroneHandlerDeps {
 export function registerDroneHandlers(server: CoreRuntime['server'], deps: DroneHandlerDeps): void {
     const { core, game, automation } = deps;
     server.register('drone.autoRun', z.object({}).strict(), async () => {
-        const result = await game.droneAuto.runOnce();
+        if (await core.helperModeEnabled()) return { ok: false, error: core.helperModeError };
+        // "Run once" must behave like one automatic cycle: use the user's saved
+        // settings and the same fixed expedition target. With the defaults it
+        // repaired nothing, resolved nothing and launched a different mission.
+        const current = await core.settings.get();
+        const result = await game.droneAuto.runOnce({
+            repairEnabled: current.droneRepairEnabled,
+            repairThreshold: current.droneRepairThreshold,
+            repairTarget: current.droneRepairTarget,
+            repairOnCharge: current.droneRepairOnCharge,
+            decisionPolicy: current.droneDecisionPolicy,
+            decisionAutoEnabled: current.droneDecisionAutoEnabled,
+            decisionMode: current.droneDecisionMode,
+            decisionWeights: { loot: current.droneDecisionScoreLoot, risk: current.droneDecisionScoreRisk },
+            locationId: current.droneLocationId,
+            goalId: current.droneGoalId,
+            targetLocationConfigId: DRONE_EXPEDITION_PROFILE.locationConfigId,
+            targetMissionConfigId: DRONE_EXPEDITION_PROFILE.missionConfigId,
+            autoSendEnabled: current.droneAutoSendEnabled,
+        });
         return result.ok ? ok(result.value) : { ok: false, error: { code: result.error.code, message: result.error.message } };
     });
     server.register('drone.view', z.object({}).strict(), async () => {

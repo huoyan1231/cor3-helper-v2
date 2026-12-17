@@ -6,6 +6,7 @@ import { DRONE_EXPEDITION_PROFILE } from '../../../domains/expeditions/profiles.
 import type { AutomationLogger, SchedulerPort, SettingsPort } from '../../../application/automation/ports.js';
 import { AUTO_DRONE_ALARM, AUTO_DRONE_RETRY_ALARM } from './alarm-ids.js';
 import { droneDecisionAutoActive } from '../../../application/drone/decision-settings.js';
+import { isTransientGameFailure } from '../../../application/automation/failure.js';
 
 export interface AutoDroneLast {
     readonly at: number;
@@ -26,8 +27,33 @@ export interface AutoDroneDeps {
 
 const AUTO_DRONE_ACTIVE_RETRY_MS = 60_000;
 const AUTO_DRONE_MAINTENANCE_RETRY_MS = 30 * 60_000;
+/**
+ * A resolved `missionId:eventId` key suppresses the same decision for 15 minutes,
+ * then allows a retry if the game still reports it. Permanent `eventId` suppression
+ * skipped every later occurrence of the same event definition.
+ */
+const DRONE_EVENT_KEY_TTL_MS = 15 * 60_000;
+const DRONE_RESOLVED_EVENT_LIMIT = 100;
 
-const TRANSIENT_DRONE_ERROR = /no game websocket|no cor3\.gg tab|not ready|socket|timed? ?out|timeout|connection|network|route|unreachable|not[-\s]?reachable|bridge|drone view/i;
+interface DroneResolvedEvent {
+    readonly key: string;
+    readonly at: number;
+}
+
+function freshResolvedEvents(payload: Readonly<Record<string, unknown>>, now: number): DroneResolvedEvent[] {
+    const raw = payload.resolvedEvents;
+    if (!Array.isArray(raw)) return [];
+    return raw
+        .filter((entry): entry is DroneResolvedEvent =>
+            !!entry && typeof entry === 'object'
+            && typeof (entry as { key?: unknown }).key === 'string'
+            && typeof (entry as { at?: unknown }).at === 'number')
+        .filter((entry) => now - entry.at < DRONE_EVENT_KEY_TTL_MS);
+}
+
+function withResolvedEvent(entries: readonly DroneResolvedEvent[], key: string, now: number): DroneResolvedEvent[] {
+    return [...entries.filter((entry) => entry.key !== key), { key, at: now }].slice(-DRONE_RESOLVED_EVENT_LIMIT);
+}
 
 /**
  * Startup and tab-switch races produce socket/bridge failures before the game
@@ -35,8 +61,7 @@ const TRANSIENT_DRONE_ERROR = /no game websocket|no cor3\.gg tab|not ready|socke
  * "waiting" instead of painting the Overview status red.
  */
 export function isTransientDroneFailure(code: string, message: string): boolean {
-    return /GAME_NO_SOCKET|GAME_TIMEOUT|BRIDGE_TIMEOUT|BRIDGE_TRANSPORT_ERROR|ENDPOINT_COMMAND_FAILED|GAME_SET_ENDPOINT_FAILED|NO_COR3_TAB/i.test(code)
-        || TRANSIENT_DRONE_ERROR.test(message);
+    return isTransientGameFailure(code, message);
 }
 
 export class AutoDroneCoordinator {
@@ -134,12 +159,11 @@ export class AutoDroneCoordinator {
             const current = await this.deps.settings.get();
             if (current.helperMode || current.autoDroneEnabled || !droneDecisionAutoActive(current)) return;
             const storedState = await this.deps.state.get('auto-drone');
-            const storedEvents = Array.isArray(storedState.payload.processedEventIds)
-                ? storedState.payload.processedEventIds.filter((id): id is string => typeof id === 'string')
-                : [];
+            const resolvedEvents = freshResolvedEvents(storedState.payload, this.deps.clock.now());
             const result = await this.deps.droneAuto.runOnce({
                 repairEnabled: false,
                 repairThreshold: current.droneRepairThreshold,
+                repairTarget: current.droneRepairTarget,
                 repairOnCharge: false,
                 decisionPolicy: current.droneDecisionPolicy,
                 decisionAutoEnabled: true,
@@ -150,7 +174,7 @@ export class AutoDroneCoordinator {
                 targetLocationConfigId: DRONE_EXPEDITION_PROFILE.locationConfigId,
                 targetMissionConfigId: DRONE_EXPEDITION_PROFILE.missionConfigId,
                 autoSendEnabled: false,
-                processedEventIds: new Set(storedEvents),
+                resolvedEventKeys: new Set(resolvedEvents.map((entry) => entry.key)),
             }, { decisionsOnly: true });
             const transient = !result.ok && isTransientDroneFailure(result.error.code, result.error.message);
             this.last = result.ok
@@ -161,15 +185,16 @@ export class AutoDroneCoordinator {
                 `Drone decision check finished: ${this.last.status} — ${this.last.message}`,
                 { status: this.last.status, message: this.last.message },
             );
-            const processedEvents = result.ok && result.value.eventId
-                ? [...new Set([...storedEvents, result.value.eventId])].slice(-100)
-                : storedEvents;
+            const nextResolved = result.ok && result.value.eventKey
+                ? withResolvedEvent(resolvedEvents, result.value.eventKey, this.deps.clock.now())
+                : resolvedEvents;
             await this.deps.state.set('auto-drone', {
                 phase: 'idle',
                 nextActionAt: this.deps.clock.now() + AUTO_DRONE_ACTIVE_RETRY_MS,
                 lastError: result.ok || transient ? null : result.error.message,
                 payload: {
-                    processedEventIds: processedEvents,
+                    resolvedEvents: nextResolved,
+                    processedEventIds: nextResolved.map((entry) => entry.key),
                     last: this.last,
                     activeMissionId: null,
                 },
@@ -203,12 +228,11 @@ export class AutoDroneCoordinator {
             const current = await this.deps.settings.get();
             if (!current.autoDroneEnabled || current.helperMode) return;
             const storedState = await this.deps.state.get('auto-drone');
-            const storedEvents = Array.isArray(storedState.payload.processedEventIds)
-                ? storedState.payload.processedEventIds.filter((id): id is string => typeof id === 'string')
-                : [];
+            const resolvedEvents = freshResolvedEvents(storedState.payload, this.deps.clock.now());
             this.deps.logger.info('auto-drone', 'Auto Drone run started', {
                 repairEnabled: current.droneRepairEnabled,
                 repairThreshold: current.droneRepairThreshold,
+                repairTarget: current.droneRepairTarget,
                 repairOnCharge: current.droneRepairOnCharge,
                 decisionPolicy: current.droneDecisionPolicy,
                 locationId: current.droneLocationId,
@@ -216,6 +240,7 @@ export class AutoDroneCoordinator {
             const result = await this.deps.droneAuto.runOnce({
                 repairEnabled: current.droneRepairEnabled,
                 repairThreshold: current.droneRepairThreshold,
+                repairTarget: current.droneRepairTarget,
                 repairOnCharge: current.droneRepairOnCharge,
                 decisionPolicy: current.droneDecisionPolicy,
                 decisionAutoEnabled: current.droneDecisionAutoEnabled,
@@ -226,7 +251,7 @@ export class AutoDroneCoordinator {
                 targetLocationConfigId: DRONE_EXPEDITION_PROFILE.locationConfigId,
                 targetMissionConfigId: DRONE_EXPEDITION_PROFILE.missionConfigId,
                 autoSendEnabled: current.droneAutoSendEnabled,
-                processedEventIds: new Set(storedEvents),
+                resolvedEventKeys: new Set(resolvedEvents.map((entry) => entry.key)),
             });
             const transient = !result.ok && isTransientDroneFailure(result.error.code, result.error.message);
             this.last = result.ok
@@ -237,9 +262,9 @@ export class AutoDroneCoordinator {
                 `Auto Drone run finished: ${this.last.status} — ${this.last.message}`,
                 { status: this.last.status, message: this.last.message },
             );
-            const processedEvents = result.ok && result.value.eventId
-                ? [...new Set([...storedEvents, result.value.eventId])].slice(-100)
-                : storedEvents;
+            const nextResolved = result.ok && result.value.eventKey
+                ? withResolvedEvent(resolvedEvents, result.value.eventKey, this.deps.clock.now())
+                : resolvedEvents;
             const phase = result.ok
                 ? (result.value.status === 'launched' || result.value.status === 'repaired'
                     || result.value.blockedReason === 'active-mission' || result.value.blockedReason === 'repairing'
@@ -251,7 +276,8 @@ export class AutoDroneCoordinator {
                 nextActionAt: null,
                 lastError: result.ok || transient ? null : result.error.message,
                 payload: {
-                    processedEventIds: processedEvents,
+                    resolvedEvents: nextResolved,
+                    processedEventIds: nextResolved.map((entry) => entry.key),
                     last: this.last,
                     activeMissionId: result.ok ? result.value.missionId : null,
                 },

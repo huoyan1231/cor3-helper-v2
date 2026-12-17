@@ -272,6 +272,7 @@ export function createCoreRuntime(): CoreRuntime {
     });
     const networkOps = new NetworkOperationQueue({
         onChange: (status) => events.publish('network.queue', status),
+        runInScope: (run) => tabs.runInGamePage(run),
     });
 
     const syncAutoSolvers = async (current: {

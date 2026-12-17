@@ -48,6 +48,8 @@ export interface AutoFinishDeps {
     readonly markets: JobMarketSync;
     readonly snapshots: Pick<NetworkSnapshotService, 'get'>;
     readonly networkOps: Pick<import('../../../application/network/operation-queue.js').NetworkOperationQueue, 'enqueue'>;
+    readonly canUseGamePage?: () => Promise<boolean>;
+    readonly gamePageUnavailable?: () => boolean;
     readonly humanDelay?: (minMs?: number, maxMs?: number) => Promise<void>;
     /** Global, user-started minigame lock; null when none is active. */
     readonly getMinigameLock?: () => Promise<number | null>;
@@ -61,6 +63,7 @@ export interface AutoFinishStatus {
     readonly last: AutoFinishLastRun | null;
     readonly progress: AutoJobProgress | null;
     readonly nextRetryAt: number | null;
+    readonly nextStartAt: number | null;
     readonly retryReason: string | null;
     /** Authoritative automation completion state, scoped by market. */
     readonly completedJobsByMarket: MarketCompletedJobsState;

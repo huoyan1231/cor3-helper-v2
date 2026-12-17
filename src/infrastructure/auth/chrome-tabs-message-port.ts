@@ -1,6 +1,9 @@
 import type { TabMessagePort } from './chrome-tab-auth-adapter.js';
+import { encodeTabRequest, tabDocumentSchema, tabResponseSchema } from '../../contracts/tab.js';
 
-import { encodeTabRequest, decodeTabResponse } from '../../contracts/tab.js';
+type GamePage = { tabId: number; documentInstance: string; unavailable: boolean };
+
+const PAGE_CHANGED = { code: 'GAME_PAGE_CHANGED', message: 'The game page changed during the operation' };
 
 /**
  * Only these hosts receive the game content script (see manifest.json).
@@ -69,68 +72,142 @@ function isGameTabUrl(url: string | undefined): boolean {
     }
 }
 
+interface QueriedTab {
+    readonly id?: number | undefined;
+    readonly url?: string | undefined;
+    readonly active?: boolean | undefined;
+}
+
+async function queryGameTabs(): Promise<readonly QueriedTab[]> {
+    return new Promise((resolve) => {
+        const returned: unknown = chrome.tabs.query({ url: [...GAME_TAB_URLS] }, (tabs: readonly QueriedTab[]) => resolve(tabs));
+        if (returned && typeof (returned as Promise<readonly QueriedTab[]>).then === 'function') {
+            void (returned as Promise<readonly QueriedTab[]>).then(resolve, () => resolve([]));
+        } else if (Array.isArray(returned)) {
+            resolve(returned as readonly QueriedTab[]);
+        }
+    });
+}
+
 export class ChromeTabsMessagePort implements TabMessagePort {
+    private operation: { page: GamePage | null } | null = null;
     private preferredTabId: number | null = null;
 
-    setPreferredTabId(tabId: number | null): void {
+    setPreferredTabId(tabId: number): void {
         this.preferredTabId = tabId;
     }
 
-    getPreferredTabId(): number | null {
-        return this.preferredTabId;
+    private async findSingleTab(): Promise<number | null> {
+        const tabs = await queryGameTabs();
+        return tabs.length === 1 ? tabs[0]?.id ?? null : null;
     }
 
     async findCor3Tab(): Promise<number | null> {
-        return new Promise((resolve) => {
-            chrome.tabs.query({ url: [...GAME_TAB_URLS] }, (tabs) => {
-                const gameTabs = tabs.filter((tab) => isGameTabUrl(tab.url));
-                // The preferred tab is set only by a ready game page, but it may
-                // have navigated since; confirm it is still a game host.
-                if (this.preferredTabId !== null
-                    && gameTabs.some((tab) => tab.id === this.preferredTabId)) {
-                    resolve(this.preferredTabId);
-                    return;
-                }
-                // Prefer the tab the user is looking at when it is a game page;
-                // otherwise fall back to the first game tab like v1 did.
-                const active = gameTabs.find((tab) => tab.active);
-                resolve(active?.id ?? gameTabs[0]?.id ?? null);
-            });
-        });
+        if (this.operation) {
+            const page = this.operation.page;
+            return page && !page.unavailable ? page.tabId : null;
+        }
+        const tabs = await queryGameTabs();
+        const gameTabs = tabs.filter((tab) => isGameTabUrl(tab.url));
+        // The preferred tab is set only by a ready game page, but it may
+        // have navigated since; confirm it is still a game host.
+        if (this.preferredTabId !== null
+            && gameTabs.some((tab) => tab.id === this.preferredTabId)) {
+            return this.preferredTabId;
+        }
+        // Prefer the tab the user is looking at when it is a game page;
+        // otherwise fall back to the first game tab like v1 did.
+        const active = gameTabs.find((tab) => tab.active);
+        return active?.id ?? gameTabs[0]?.id ?? null;
     }
 
-    send(tabId: number, message: unknown, timeoutMs?: number): Promise<unknown> {
+    async runInGamePage<T>(run: () => Promise<T>): Promise<T> {
+        // Snapshot the tab list once. Asking findCor3Tab() again here would
+        // adopt a tab opened between the query and the operation snapshot.
+        const tabId = await this.findSingleTab();
+        let page: GamePage | null = null;
+        if (tabId !== null) {
+            const response = await this.sendToFrame(tabId, { type: 'V2_GAME_DOCUMENT' }).catch(() => null);
+            const result = response as { ok?: unknown; value?: unknown } | null;
+            const document = tabDocumentSchema.safeParse(result?.value);
+            if (result?.ok === true && document.success) {
+                page = { tabId, documentInstance: document.data, unavailable: false };
+            }
+        }
+        this.operation = { page };
+        try {
+            return await run();
+        } finally {
+            this.operation = null;
+        }
+    }
+
+    invalidateTab(tabId: number): void {
+        const page = this.operation?.page;
+        if (page?.tabId === tabId) page.unavailable = true;
+    }
+
+    gamePageUnavailable(): boolean {
+        return this.operation !== null && (!this.operation.page || this.operation.page.unavailable);
+    }
+
+    async acceptsGameNotice(tabId: number, documentInstance?: string, readiness = false): Promise<boolean> {
+        const page = this.operation?.page;
+        if (this.operation && !readiness) {
+            return !!page && !page.unavailable && page.tabId === tabId && page.documentInstance === documentInstance;
+        }
+        return await this.findCor3Tab() === tabId;
+    }
+
+    async send(tabId: number, message: unknown, timeoutMs?: number): Promise<unknown> {
+        const page = this.operation?.page ?? null;
+        if (this.operation && (!page || page.unavailable || page.tabId !== tabId)) {
+            return { ok: false, error: PAGE_CHANGED };
+        }
+        try {
+            const result = await this.sendWithTimeout(tabId, message, page?.documentInstance, timeoutMs);
+            const code = (result as { error?: { code?: unknown } } | null)?.error?.code;
+            if (code === PAGE_CHANGED.code && page) page.unavailable = true;
+            return result;
+        } catch (error) {
+            if (page) page.unavailable = true;
+            throw error;
+        }
+    }
+
+    private async sendWithTimeout(
+        tabId: number,
+        message: unknown,
+        documentInstance: string | undefined,
+        timeoutMs?: number,
+    ): Promise<unknown> {
         const timeout = resolveTabMessageTimeout(message, timeoutMs);
-        return new Promise((resolve, reject) => {
-            const envelope = encodeTabRequest(message) ?? message;
-            let settled = false;
-            const timer = setTimeout(() => {
-                if (settled) return;
-                settled = true;
-                reject(new Error(`Tab message timed out after ${timeout}ms`));
-            }, timeout);
-            chrome.tabs.sendMessage(tabId, envelope, (response: unknown) => {
-                if (settled) return;
-                settled = true;
-                clearTimeout(timer);
-                if (chrome.runtime.lastError) {
-                    reject(new Error(chrome.runtime.lastError.message));
-                    return;
-                }
-                resolve(decodeTabResponse(response));
-            });
-        });
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            return await Promise.race([
+                this.sendToFrame(tabId, message, documentInstance),
+                new Promise<never>((_resolve, reject) => {
+                    timer = setTimeout(() => reject(new Error(`Tab message timed out after ${timeout}ms`)), timeout);
+                }),
+            ]);
+        } finally {
+            if (timer !== undefined) clearTimeout(timer);
+        }
     }
 
-    reload(tabId: number): Promise<void> {
-        return new Promise((resolve, reject) => {
-            chrome.tabs.reload(tabId, {}, () => {
-                if (chrome.runtime.lastError) {
-                    reject(new Error(chrome.runtime.lastError.message));
-                    return;
-                }
-                resolve();
-            });
-        });
+    private async sendToFrame(tabId: number, message: unknown, documentInstance?: string): Promise<unknown> {
+        const envelope = encodeTabRequest(message, documentInstance);
+        if (!envelope) throw new Error('Invalid tab request');
+        const raw: unknown = await chrome.tabs.sendMessage(tabId, envelope);
+        const response = tabResponseSchema.safeParse(raw);
+        if (!response.success || response.data.requestId !== envelope.requestId) {
+            throw new Error('Game page response was not confirmed');
+        }
+        return response.data.response;
+    }
+
+    async reload(tabId: number): Promise<void> {
+        this.invalidateTab(tabId);
+        await chrome.tabs.reload(tabId);
     }
 }

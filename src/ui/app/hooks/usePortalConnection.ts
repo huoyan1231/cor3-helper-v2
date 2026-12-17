@@ -83,6 +83,7 @@ export interface PortalEventHandlers {
  * readiness-driven refreshes can be unit tested without a DOM.
  */
 export function dispatchPortalEvent(event: BackgroundEvent, current: PortalEventHandlers): void {
+    if (event.type === 'auto.finish.schedule') void current.reloadAutoFinish();
     if (event.type === 'auto.jobs.live' || event.type === 'auto.jobs.progress' || event.type === 'auto.jobs.done' || event.type === 'auto.start') {
         void current.reloadAutoFinish();
         void current.reloadDebugLogs(true);

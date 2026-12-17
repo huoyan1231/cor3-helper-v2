@@ -375,6 +375,10 @@ export interface InventorySortResult {
     readonly notice: string | null;
 }
 
+export interface InventoryOfficialSortResult {
+    readonly sorted: true;
+}
+
 export interface AutoFinishLiveRun {
     readonly runId: string;
     readonly startedAt: number;
@@ -409,6 +413,7 @@ export interface AutoFinishStatus {
     readonly last: AutoFinishLastRun | null;
     readonly progress: JobQueueProgress | null;
     readonly nextRetryAt: number | null;
+    readonly nextStartAt?: number | null;
     readonly retryReason: string | null;
     /** Authoritative market-scoped completion state. */
     readonly completedJobsByMarket: MarketCompletedJobsState;
@@ -669,6 +674,7 @@ export interface PopupPortal {
     disableStashRenew(): Promise<BridgeResult<unknown>>;
     dismissStashRenewNotice(): Promise<BridgeResult<void>>;
     sortInventory(mode: 'smart' | 'compact'): Promise<BridgeResult<InventorySortResult>>;
+    sortOfficialInventory(): Promise<BridgeResult<InventoryOfficialSortResult>>;
     sellInventoryFilter(tiers: readonly string[], tag: 'any' | 'none' | 'craft', options?: InventoryFilterOptions): Promise<BridgeResult<InventoryFilterResult>>;
     previewInventoryFilter(tiers: readonly string[], tag: 'any' | 'none' | 'craft', options?: InventoryFilterOptions): Promise<BridgeResult<InventoryPreviewResult>>;
     sellInventoryItem(itemId: string, quantity?: number): Promise<BridgeResult<InventoryItemSellResult>>;

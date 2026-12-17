@@ -3,6 +3,7 @@ import type { MailService } from '../../../application/mail/service.js';
 import type { AutomationStateStore } from '../../../infrastructure/storage/automation-state-store.js';
 import type { AutomationLogger, SchedulerPort, SettingsPort } from '../../../application/automation/ports.js';
 import { AUTO_MAIL_ALARM, AUTO_MAIL_RETRY_ALARM } from './alarm-ids.js';
+import { isTransientGameFailure } from '../../../application/automation/failure.js';
 
 export interface AutoMailLast {
     readonly at: number;
@@ -12,10 +13,8 @@ export interface AutoMailLast {
     readonly error: string | null;
 }
 
-const TRANSIENT_MAIL_FAILURE = /no cor3\.gg tab|no game websocket|socket|timed? ?out|timeout|connection|network|bridge|mail[_\s-]?(?:busy|timeout)|not[-\s]?reachable|temporary|try again/i;
-
 export function isTransientMailFailure(code: string, message: string): boolean {
-    return code === 'MAIL_TIMEOUT' || code === 'MAIL_BUSY' || TRANSIENT_MAIL_FAILURE.test(`${code} ${message}`);
+    return isTransientGameFailure(code, message);
 }
 
 export interface AutoMailDeps {

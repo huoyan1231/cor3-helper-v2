@@ -122,7 +122,6 @@ export function SidePanelApp({
     // the DroneMissionPanel only renders while its tab is active.
     const droneMission = useDroneMissionTracker(portal, settings, inventory.inventoryItems, inventory.loadInventory);
     const mail = useMail(portal, {
-        tt: settings.tt,
         setInventoryStatus: inventory.setInventoryStatus,
         loadInventory: inventory.loadInventory,
     });

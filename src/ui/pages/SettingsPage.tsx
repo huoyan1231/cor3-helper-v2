@@ -4,6 +4,7 @@ import type { UpdateCheckResult } from '../../contracts/update-check.js';
 import { GameSection } from '../components/GameSection.js';
 import { InfoTip } from '../components/InfoTip.js';
 import { Modal } from '../components/Modal.js';
+import { ActionButton } from '../components/ActionButton.js';
 import { SortablePanelGroup, type SortablePanelItem } from '../components/SortablePanelGroup.js';
 import { ToggleSwitch } from '../components/ToggleSwitch.js';
 import { UpdateStatus } from '../components/UpdateStatus.js';
@@ -304,19 +305,14 @@ export function SettingsPage({
                         <strong>{t(language, 'settings.data.title')}</strong>
                         <p class="v2-muted">{t(language, 'settings.data.description')}</p>
                         <div class="v2-actions v2-settings-data-actions">
-                            <button
-                                type="button"
-                                disabled={dataBusy || !settings}
-                                onClick={() => void runDataAction('export')}
-                            >
+                            <ActionButton disabled={dataBusy || !settings} onClick={() => void runDataAction('export')}>
                                 {t(language, 'settings.data.export')}
-                            </button>
-                            <button type="button" disabled={dataBusy || !settings} onClick={pickImport}>
+                            </ActionButton>
+                            <ActionButton disabled={dataBusy || !settings} onClick={pickImport}>
                                 {t(language, 'settings.data.import')}
-                            </button>
-                            <button
-                                type="button"
-                                class={resetArmed ? 'v2-danger' : ''}
+                            </ActionButton>
+                            <ActionButton
+                                tone={resetArmed ? 'warning' : 'default'}
                                 disabled={dataBusy || !settings}
                                 onClick={() => {
                                     if (!resetArmed) {
@@ -330,16 +326,18 @@ export function SettingsPage({
                                 {resetArmed
                                     ? t(language, 'settings.data.resetConfirm')
                                     : t(language, 'settings.data.reset')}
-                            </button>
+                            </ActionButton>
                             {settings?.developerMode && onOpenDeveloper ? (
-                                <button type="button" onClick={onOpenDeveloper}>{t(language, 'nav.developer')}</button>
+                                <ActionButton onClick={onOpenDeveloper}>{t(language, 'nav.developer')}</ActionButton>
                             ) : null}
                         </div>
                         <div class="v2-divider" />
-                        <div class="v2-actions v2-settings-data-actions v2-settings-order-actions">
-                            <button
-                                type="button"
-                                class={orderResetArmed ? 'v2-danger' : ''}
+                        <div class="v2-settings-row">
+                            <div class="v2-settings-copy">
+                                <strong>{t(language, 'settings.data.resetPanelOrder')}</strong>
+                            </div>
+                            <ActionButton
+                                tone={orderResetArmed ? 'warning' : 'default'}
                                 disabled={dataBusy || !settings}
                                 onClick={() => {
                                     if (!orderResetArmed) {
@@ -353,7 +351,7 @@ export function SettingsPage({
                                 {orderResetArmed
                                     ? t(language, 'settings.data.resetPanelOrderConfirm')
                                     : t(language, 'settings.data.resetPanelOrder')}
-                            </button>
+                            </ActionButton>
                         </div>
                         <input
                             ref={fileInput}

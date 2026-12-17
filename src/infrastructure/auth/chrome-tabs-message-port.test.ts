@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChromeTabsMessagePort, DEFAULT_TAB_MESSAGE_TIMEOUT_MS, resolveTabMessageTimeout } from './chrome-tabs-message-port.js';
+import { encodeTabResponse, type TabRequestEnvelope } from '../../contracts/tab.js';
 
 interface FakeTab {
     readonly id: number;
@@ -19,6 +20,9 @@ afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
 });
+
+const firstDocument = '00000000-0000-4000-8000-000000000001';
+const nextDocument = '00000000-0000-4000-8000-000000000002';
 
 describe('ChromeTabsMessagePort.findCor3Tab', () => {
     it('does not return the community forum tab even when it is active', async () => {
@@ -108,7 +112,7 @@ describe('ChromeTabsMessagePort.send', () => {
     it('rejects when a game tab never answers', async () => {
         vi.stubGlobal('chrome', {
             tabs: {
-                sendMessage: (_tabId: number, _message: unknown) => undefined,
+                sendMessage: (_tabId: number, _message: unknown) => new Promise(() => undefined),
             },
         });
         const port = new ChromeTabsMessagePort();
@@ -120,7 +124,7 @@ describe('ChromeTabsMessagePort.send', () => {
         vi.useFakeTimers();
         vi.stubGlobal('chrome', {
             tabs: {
-                sendMessage: (_tabId: number, _message: unknown) => undefined,
+                sendMessage: (_tabId: number, _message: unknown) => new Promise(() => undefined),
             },
         });
         const port = new ChromeTabsMessagePort();
@@ -136,4 +140,51 @@ describe('ChromeTabsMessagePort.send', () => {
         expect(error).toBeInstanceOf(Error);
         expect(String((error as Error).message)).toMatch(/timed out after 200000ms/);
     });
+});
+
+it('keeps a run on its original document when the same tab reloads', async () => {
+    let current = firstDocument;
+    const dispatched: string[] = [];
+    const sendMessage = vi.fn(async (_tabId: number, envelope: TabRequestEnvelope) => {
+        if (envelope.type === 'V2_GAME_DOCUMENT') return encodeTabResponse(envelope.requestId, { ok: true, value: current });
+        if (envelope.documentInstance !== current) {
+            return encodeTabResponse(envelope.requestId, { ok: false, error: { code: 'GAME_PAGE_CHANGED' } });
+        }
+        dispatched.push(envelope.type);
+        return encodeTabResponse(envelope.requestId, { ok: true });
+    });
+    vi.stubGlobal('chrome', { tabs: { query: async () => [{ id: 1 }], sendMessage } });
+    const port = new ChromeTabsMessagePort();
+    await port.runInGamePage(async () => {
+        expect(await port.findCor3Tab()).toBe(1);
+        await port.send(1, { type: 'V2_JOB_TAKE' });
+        current = nextDocument;
+        expect(await port.acceptsGameNotice(1, nextDocument)).toBe(false);
+        expect(await port.send(1, { type: 'V2_JOB_COMPLETE' })).toMatchObject({ ok: false, error: { code: 'GAME_PAGE_CHANGED' } });
+        expect(port.gamePageUnavailable()).toBe(true);
+        expect(await port.findCor3Tab()).toBeNull();
+    });
+    expect(dispatched).toEqual(['V2_JOB_TAKE']);
+    await port.runInGamePage(async () => {
+        expect(await port.findCor3Tab()).toBe(1);
+        expect(await port.acceptsGameNotice(1, nextDocument)).toBe(true);
+        port.invalidateTab(1);
+        expect(port.gamePageUnavailable()).toBe(true);
+        expect(await port.send(1, { type: 'V2_JOB_COMPLETE' })).toMatchObject({ ok: false, error: { code: 'GAME_PAGE_CHANGED' } });
+    });
+});
+
+it('does not adopt a newly opened tab midway through an operation that started without a page', async () => {
+    const query = vi.fn<() => Promise<{ id: number; url: string }[]>>()
+        .mockResolvedValueOnce([])
+        .mockResolvedValue([{ id: 1, url: 'https://cor3.gg/' }]);
+    const sendMessage = vi.fn();
+    vi.stubGlobal('chrome', { tabs: { query, sendMessage } });
+    const port = new ChromeTabsMessagePort();
+    await port.runInGamePage(async () => {
+        expect(await port.findCor3Tab()).toBeNull();
+        expect(await port.send(1, { type: 'V2_JOB_TAKE' })).toMatchObject({ ok: false });
+    });
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(await port.findCor3Tab()).toBe(1);
 });

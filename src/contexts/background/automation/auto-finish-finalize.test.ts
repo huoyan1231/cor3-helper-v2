@@ -55,8 +55,6 @@ function input(markets: readonly AutoFinishMarketResult[], completedJobs: Readon
         syncedJobs: 2,
         markets,
         failures: [],
-        retryEntries: [],
-        retryFailuresForSchedule: [],
         completedResets: {},
         completedJobs,
         runDoneCount: 1,

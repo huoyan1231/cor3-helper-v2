@@ -107,6 +107,13 @@ Auto Jobs market freshness:
 
 - `AUTO_JOBS_MARKET_TTL_MS` is 10 minutes. A `ready`/`popup-open` pass reuses a successful future-reset market for that window instead of refreshing every minute; the stale-jobs watchdog uses the same 10-minute limit. The 15-second TTL inside a market-reset window and the 60-minute scheduled `autoJobsIntervalMinutes` default are unchanged. Failed market fetches still retry inside the same operation after 3-5 s / 6-8 s.
 
+Selective upstream/v2 merge (2026-12-17):
+
+- Auto Jobs completion now snapshots a single game page via `V2_GAME_DOCUMENT`, tags every tab request with that `documentInstance`, rejects stale-document responses with `GAME_PAGE_CHANGED`, and snapshots the tab set once per operation so a newly opened game tab cannot be adopted mid-run. `canUseGamePage()` and the fork minigame lock both gate page reloads; `finishStartAt` forces one full market refresh per run, and `reconcileResets()` also runs on the prefetched fast path. Alarm registration and messaging share a `ready()` recovery barrier so a background event cannot start with half-restored state.
+- Drone: manual `drone.autoRun` uses saved settings plus the fixed expedition target instead of defaults; `droneLoadError` keeps stale data visible with an explicit error; resolved `missionId:eventId` keys are suppressed for 15 minutes instead of forever; `isTransientGameFailure()` is the shared transport/timeout classifier used by drone/mail. `droneRepairTarget` (default 100, strictly above `droneRepairThreshold`) is validated on setting patches and normalized on legacy import.
+- Mercenary selection gains the `highest-price` policy; old `veterans` saves still migrate to `mercGetRidOfVeterans`. Warehouse adopts the upstream official sort two-step confirm and reorganized page while keeping the fork batch-sell/modal flows; low-level expansion offers are hidden.
+- WS pushes use `PushSnapshot` timestamps and log mail cache age; settings/destructive actions use `ActionButton` with warning tone. Branch/Gitee/signed-self-update/release-only changes were deliberately not merged; fork identity, community naming, Firefox build rules and the removed FAQ/Branch tabs stay unchanged.
+
 Auth status display:
 
 - `useSettings()` polls `auth.status` every 15 s in addition to the initial load, because `ChromeTabAuthAdapter.status()` queries the live game tab. The content script emits `game.readiness` on every game page load (manual reload or Auto Refresh), and `usePortalEvents` calls `reloadAuth` on that event so the top-right auth tag updates immediately. The toolbar `WelcomeApp` has the same 15 s poll plus `game.readiness` subscription. The tag remains clickable via `refreshSession` in `SidePanelApp`.

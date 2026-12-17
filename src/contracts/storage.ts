@@ -3,7 +3,7 @@ import { JOB_TYPES } from '../kernel/job-types.js';
 
 export const DECISION_POLICIES = ['off', 'veterans', 'loot', 'risk'] as const;
 export const MERC_DECISION_MODES = ['simple', 'score'] as const;
-export const MERC_SELECTION_MODES = ['market', 'global'] as const;
+export const MERC_SELECTION_MODES = ['market', 'market-highest', 'global'] as const;
 export const MERC_MARKET_KEYS = ['core', 'usol', 'usol-elite'] as const;
 export const TOOLBAR_OPEN_MODES = ['sidePanel', 'window', 'popup', 'none'] as const;
 
@@ -73,6 +73,8 @@ export const settingsV1Schema = z.object({
     autoDroneIntervalMinutes: z.number().int().min(1).max(1440).default(5),
     droneRepairEnabled: z.boolean().default(false),
     droneRepairThreshold: z.number().int().min(0).max(100).default(60),
+    /** Target durability for an automatic repair; must stay above the threshold. */
+    droneRepairTarget: z.number().int().min(1).max(100).default(100),
     droneRepairOnCharge: z.boolean().default(false),
     droneDecisionPolicy: z.enum(DECISION_POLICIES).default('off'),
     droneDecisionMode: z.enum(MERC_DECISION_MODES).default('simple'),
@@ -152,6 +154,26 @@ const settingsPatchShape = Object.fromEntries(
 );
 
 export const settingsPatchSchema = z.object(settingsPatchShape).strict();
+
+/**
+ * Keeps the automatic repair target strictly above its trigger threshold.
+ * Used for legacy stored settings and imports; explicit setting patches are
+ * rejected instead of silently normalized.
+ */
+export function normalizeDroneRepairTarget(
+    threshold: number,
+    target: number,
+): { readonly droneRepairThreshold: number; readonly droneRepairTarget: number } {
+    const safeThreshold = Math.max(0, Math.min(100, Math.floor(threshold)));
+    const safeTarget = Math.max(1, Math.min(100, Math.floor(target)));
+    if (safeTarget > safeThreshold) {
+        return { droneRepairThreshold: safeThreshold, droneRepairTarget: safeTarget };
+    }
+    if (safeThreshold >= 100) {
+        return { droneRepairThreshold: 99, droneRepairTarget: 100 };
+    }
+    return { droneRepairThreshold: safeThreshold, droneRepairTarget: safeThreshold + 1 };
+}
 
 export type SettingsV1 = z.infer<typeof settingsV1Schema>;
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;

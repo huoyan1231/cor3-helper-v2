@@ -28,7 +28,6 @@ export interface InventoryState {
     readonly setInventoryStatus: (value: string) => void;
     readonly inventoryBusy: boolean;
     readonly inventorySorting: boolean;
-    readonly sortingTableItems: number;
     readonly specialists: SpecialistState | null;
     readonly specialistError: string | null;
     readonly specialistBusy: boolean;
@@ -42,14 +41,14 @@ export interface InventoryState {
     readonly refreshSpecialists: () => Promise<void>;
     readonly changeSellTier: (tier: InventorySellTier) => void;
     readonly changeSellTag: (tag: InventorySellTag) => void;
-    readonly sellInventoryFilter: () => Promise<void>;
+    readonly sellInventoryFilter: () => Promise<boolean>;
     readonly sellAllExceptMilk: () => Promise<void>;
     readonly sellAllExceptMilkConfirm: boolean;
     readonly sellAllExceptMilkPreview: InventoryPreviewResult | null;
     readonly cancelSellAllExceptMilk: () => void;
     readonly sellInventoryItem: (stacks: readonly InventoryItemView[], quantity: number, groupKey: string) => Promise<void>;
     readonly purchaseSpecialist: (purchase: SpecialistPurchase) => Promise<void>;
-    readonly sortInventory: (mode: 'smart' | 'compact') => Promise<void>;
+    readonly sortInventory: () => Promise<boolean>;
 }
 
 export function useInventory(portal: PopupPortal, tt: TranslateSource, initial: InventoryView | null = null): InventoryState {
@@ -70,7 +69,6 @@ export function useInventory(portal: PopupPortal, tt: TranslateSource, initial: 
     const [sellTier, setSellTier] = useState<InventorySellTier>('COMMON');
     const [sellTag, setSellTag] = useState<InventorySellTag>('none');
     const [sellPreview, setSellPreview] = useState<InventoryPreviewResult | null>(null);
-    const [sortingTableItems, setSortingTableItems] = useState(initial?.sortingTableItems ?? 0);
     const [inventoryStatus, setInventoryStatus] = useState(initial ? 'Cached warehouse — refreshing' : 'Inventory not loaded');
     // The backend owns the renewal alarm; the panel only polls its status.
     const stashRenew = useStashRenew(portal, true);
@@ -109,7 +107,6 @@ export function useInventory(portal: PopupPortal, tt: TranslateSource, initial: 
             inventoryRef.current = view.value;
             setInventory(view.value.summary);
             setInventoryItems(view.value.items);
-            setSortingTableItems(view.value.sortingTableItems);
             // A fresh stash invalidates any pending sell confirmation.
             setSellConfirm(false);
             setSellAllExceptMilkConfirm(false);
@@ -133,7 +130,6 @@ export function useInventory(portal: PopupPortal, tt: TranslateSource, initial: 
         const response = await portal.previewInventoryFilter([tier], tag);
         if (response.ok) {
             setSellPreview(response.value);
-            setSellConfirm(false);
         } else {
             setInventoryStatus(response.error.message);
         }
@@ -150,51 +146,43 @@ export function useInventory(portal: PopupPortal, tt: TranslateSource, initial: 
 
     const changeSellTier = useCallback((tier: InventorySellTier) => {
         setSellTier(tier);
-        setSellConfirm(false);
     }, []);
 
     const changeSellTag = useCallback((tag: InventorySellTag) => {
         setSellTag(tag);
-        setSellConfirm(false);
     }, []);
 
-    const sellInventoryFilter = useCallback(async () => {
+    const sellInventoryFilter = useCallback(async (): Promise<boolean> => {
         setInventoryBusy(true);
-        let previewValue = sellPreview;
-        if (!previewValue) {
-            const preview = await portal.previewInventoryFilter([sellTier], sellTag);
-            if (!preview.ok) {
-                setInventoryStatus(preview.error.message);
-                setInventoryBusy(false);
-                return;
+        try {
+            let previewValue = sellPreview;
+            if (!previewValue) {
+                const preview = await portal.previewInventoryFilter([sellTier], sellTag);
+                if (!preview.ok) {
+                    setInventoryStatus(preview.error.message);
+                    return false;
+                }
+                previewValue = preview.value;
+                setSellPreview(previewValue);
             }
-            previewValue = preview.value;
-            setSellPreview(previewValue);
-        }
-        const count = previewValue.stacks;
-        if (count === 0) {
-            setInventoryStatus(tt('No sellable items match the selected filters'));
-            setInventoryBusy(false);
-            return;
-        }
-        if (!sellConfirm) {
-            setSellConfirm(true);
-            setInventoryStatus(tt('Confirm selling {count} stack(s). Items above RARE are always skipped.', { count }));
-            setInventoryBusy(false);
-            return;
-        }
-        setSellConfirm(false);
-        setInventoryStatus(tt('Selling filtered items...'));
-        const response = await portal.sellInventoryFilter([sellTier], sellTag);
-        if (response.ok) {
-            setInventoryStatus(`${tt('Sold {stacks} stack(s), {quantity} item(s)', { stacks: response.value.soldStacks, quantity: response.value.soldQuantity })}: ${response.value.sellValue} cr${response.value.protectedStacks > 0 ? tt(' · {count} protected item(s) kept', { count: response.value.protectedStacks }) : ''}${response.value.failed.length > 0 ? tt(' · {count} failed', { count: response.value.failed.length }) : ''}${response.value.mailClaimed ? tt(' · mail claimed {count}', { count: response.value.mailClaimed }) : ''}`);
-            setSellPreview(null);
-            await loadInventory();
-        } else {
+            if (previewValue.stacks === 0) {
+                setInventoryStatus(tt('No sellable items match the selected filters'));
+                return false;
+            }
+            setInventoryStatus(tt('Selling filtered items...'));
+            const response = await portal.sellInventoryFilter([sellTier], sellTag);
+            if (response.ok) {
+                setInventoryStatus(`${tt('Sold {stacks} stack(s), {quantity} item(s)', { stacks: response.value.soldStacks, quantity: response.value.soldQuantity })}: ${response.value.sellValue} cr${response.value.protectedStacks > 0 ? tt(' · {count} protected item(s) kept', { count: response.value.protectedStacks }) : ''}${response.value.failed.length > 0 ? tt(' · {count} failed', { count: response.value.failed.length }) : ''}${response.value.mailClaimed ? tt(' · mail claimed {count}', { count: response.value.mailClaimed }) : ''}`);
+                setSellPreview(null);
+                await loadInventory();
+                return true;
+            }
             setInventoryStatus(response.error.message);
+            return false;
+        } finally {
+            setInventoryBusy(false);
         }
-        setInventoryBusy(false);
-    }, [portal, sellTier, sellTag, sellPreview, sellConfirm, loadInventory, tt]);
+    }, [portal, sellTier, sellTag, sellPreview, loadInventory, tt]);
 
     const sellAllExceptMilk = useCallback(async () => {
         if (inventoryBusy) return;
@@ -285,23 +273,19 @@ export function useInventory(portal: PopupPortal, tt: TranslateSource, initial: 
         }
     }, [portal, loadInventory, tt]);
 
-    const sortInventory = useCallback(async (mode: 'smart' | 'compact') => {
+    const sortInventory = useCallback(async (): Promise<boolean> => {
         setInventoryBusy(true);
         setInventorySorting(true);
-        setInventoryStatus(tt('Planning {mode} layout...', { mode: mode === 'smart' ? tt('smart') : tt('compact') }));
         try {
-            const response = await portal.sortInventory(mode);
-            if (response.ok) {
-                setInventoryStatus(`${response.value.mode}: ${response.value.moves}${response.value.fallback ? ` ${tt('(compact fallback)')}` : ''}${response.value.notice ? ` — ${response.value.notice}` : ''}`);
-                await loadInventory();
-            } else {
-                setInventoryStatus(response.error.message);
-            }
+            const response = await portal.sortOfficialInventory();
+            if (!response.ok) return false;
+            await loadInventory();
+            return true;
         } finally {
             setInventorySorting(false);
             setInventoryBusy(false);
         }
-    }, [portal, loadInventory, tt]);
+    }, [portal, loadInventory]);
 
     const cancelSellAllExceptMilk = useCallback(() => {
         setSellAllExceptMilkConfirm(false);
@@ -317,7 +301,6 @@ export function useInventory(portal: PopupPortal, tt: TranslateSource, initial: 
         setInventoryStatus,
         inventoryBusy,
         inventorySorting,
-        sortingTableItems,
         specialists,
         specialistError,
         specialistBusy,

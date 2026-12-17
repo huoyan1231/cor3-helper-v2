@@ -1,5 +1,47 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GameSocketHub, gameError, interpretJobCommandResponse, parseGameFrame, collectDecisionObjects, collectExpeditionObjects, isMinigameSocketUrl, looksLikeExpeditionData, looksLikeSpecialistState, parseOutgoingMarketRequest, pickActiveSocket, withMaintenanceStartedFlag } from './game-socket-hub.js';
+import { GameSocketHub, gameError, interpretJobCommandResponse, parseGameFrame, collectDecisionObjects, collectExpeditionObjects, isMinigameSocketUrl, looksLikeExpeditionData, looksLikeSpecialistState, parseOutgoingMarketRequest, pickActiveSocket, readDecryptMinigameStart, stashSortingTableState, withMaintenanceStartedFlag } from './game-socket-hub.js';
+
+describe('decrypt minigame replies', () => {
+    it('accepts a verified deadline and keeps the start credentials out of the result', () => {
+        const until = new Date(90_000).toISOString();
+        expect(readDecryptMinigameStart({ lockExpiresAt: until, fileId: 'file' }, 'file', 10_000))
+            .toMatchObject({ error: { code: 'MINIGAME_LOCKED', lockExpiresAt: 90_000 } });
+        expect(readDecryptMinigameStart({ lockExpiresAt: until, fileId: 'other' }, 'file', 10_000)).toBeNull();
+        expect(readDecryptMinigameStart({ lockExpiresAt: until }, 'file', 90_000)).toBeNull();
+        expect(readDecryptMinigameStart({ token: 'test-token', lockExpiresAt: until }, 'file', 10_000))
+            .toEqual({ data: undefined, error: undefined });
+    });
+
+    it('waits past a desktop acknowledgement and matches cooldown only on the sending socket', async () => {
+        vi.stubGlobal('window', { clearTimeout: vi.fn(), postMessage: vi.fn() });
+        try {
+            const hub = new GameSocketHub() as unknown as {
+                active: object;
+                pendingRequests: Map<string, unknown>;
+                handleIncoming(raw: string, socket: object): Promise<void>;
+            };
+            const socket = {};
+            hub.active = socket;
+            const resolve = vi.fn();
+            const until = Date.now() + 9000;
+            const frame = (name: string, action: string, data: unknown) =>
+                '42' + JSON.stringify([name, { event: { name, action }, data }]);
+            hub.pendingRequests.set('desktop:decrypt.file', { timer: 1, socket, decrypt: { fileId: 'file' }, resolve });
+            await hub.handleIncoming(frame('desktop', 'decrypt.file', {}), socket);
+            await hub.handleIncoming(frame('minigames', 'start.minigame', { lockExpiresAt: until }), {});
+            expect(resolve).not.toHaveBeenCalled();
+            await hub.handleIncoming(frame('minigames', 'start.minigame', { fileId: 'file', lockExpiresAt: until }), socket);
+            expect(resolve).toHaveBeenCalledOnce();
+            expect(resolve).toHaveBeenCalledWith(expect.objectContaining({
+                error: expect.objectContaining({ code: 'MINIGAME_LOCKED', lockExpiresAt: until }),
+            }));
+            await hub.handleIncoming(frame('minigames', 'start.minigame', { lockExpiresAt: until }), socket);
+            expect(resolve).toHaveBeenCalledOnce();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+});
 
 describe('isMinigameSocketUrl', () => {
     it('excludes minigame sockets from active selection', () => {
@@ -44,6 +86,20 @@ describe('pickActiveSocket', () => {
             socket('wss://cor3.gg/ice-wall-break', true, 900),
             socket('wss://cor3.gg/socket.io/', false, 100, 3),
         ])).toBeNull();
+    });
+});
+
+describe('stashSortingTableState', () => {
+    it('treats a non-zero table height or items as open', () => {
+        expect(stashSortingTableState({ sortingTable: { height: 5, items: [{ id: 'a' }] } })).toEqual({ open: true, items: 1 });
+        expect(stashSortingTableState({ sortingTable: { height: 5, items: [] } })).toEqual({ open: true, items: 0 });
+        expect(stashSortingTableState({ sortingTable: { height: 0, items: [{ id: 'a' }] } })).toEqual({ open: true, items: 1 });
+    });
+
+    it('reads the nested stash payload and closed tables', () => {
+        expect(stashSortingTableState({ stash: { sortingTable: { height: 0, items: [{ id: 'a' }] } } })).toEqual({ open: true, items: 1 });
+        expect(stashSortingTableState({ sortingTable: { height: 0, items: [] } })).toEqual({ open: false, items: 0 });
+        expect(stashSortingTableState(null)).toEqual({ open: false, items: 0 });
     });
 });
 
@@ -268,9 +324,11 @@ describe('interpretJobCommandResponse', () => {
 describe('game socket room membership', () => {
     function fakeSocket() {
         const handlers = new Map<string, Array<() => void>>();
+        const sent = vi.fn();
         return {
             readyState: 1,
-            send: () => undefined,
+            send: sent,
+            sent,
             addEventListener: (type: string, handler: () => void) => {
                 handlers.set(type, [...(handlers.get(type) ?? []), handler]);
             },
@@ -281,6 +339,7 @@ describe('game socket room membership', () => {
     }
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.unstubAllGlobals();
     });
 
@@ -297,8 +356,7 @@ describe('game socket room membership', () => {
         internals.joinedRooms.add('specialists');
 
         first.fire('close');
-        // Closing does not switch the active socket, so nothing is cleared yet.
-        expect(internals.joinedRooms.has('specialists')).toBe(true);
+        expect(internals.joinedRooms.size).toBe(0);
 
         const second = fakeSocket();
         internals.track(second as unknown as WebSocket, 'wss://cor3.gg/socket.io/?EIO=4');
@@ -306,5 +364,45 @@ describe('game socket room membership', () => {
 
         // The second socket never joined the room, so the hub must not believe it did.
         expect(internals.joinedRooms.size).toBe(0);
+    });
+
+    it('distinguishes sent and queued requests and ignores late replies from the former connection', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('WebSocket', { OPEN: 1, CLOSED: 3 });
+        vi.stubGlobal('window', { setTimeout, clearTimeout, postMessage: vi.fn() });
+        const hub = new GameSocketHub() as unknown as {
+            track(ws: object, url: string): void;
+            request(event: string, action: string, data: unknown, timeout: number): Promise<unknown>;
+            handleIncoming(raw: string, socket: object): Promise<void>;
+        };
+        const first = fakeSocket();
+        const second = fakeSocket();
+        const url = 'wss://cor3.gg/socket.io/?EIO=4';
+        hub.track(first, url);
+        first.fire('open');
+        const sent = hub.request('market', 'job.complete', { jobId: 'first' }, 10_000);
+        const queued = hub.request('market', 'job.take', { jobId: 'queued' }, 10_000);
+        const waitingForSameAction = hub.request('market', 'job.complete', { jobId: 'waiting' }, 10_000);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(first.sent).toHaveBeenCalledOnce();
+        hub.track(second, url);
+        first.readyState = 3;
+        first.fire('close');
+        await expect(sent).resolves.toMatchObject({ error: { code: 'GAME_DISCONNECTED', unconfirmed: true } });
+        await expect(queued).resolves.toMatchObject({ error: { code: 'GAME_NOT_SENT' } });
+        await expect(waitingForSameAction).resolves.toMatchObject({ error: { code: 'GAME_NOT_SENT' } });
+        expect(second.sent).not.toHaveBeenCalled();
+
+        const next = hub.request('market', 'job.complete', { jobId: 'current' }, 10_000);
+        const outcome = vi.fn();
+        void next.then(outcome);
+        await vi.advanceTimersByTimeAsync(800);
+        expect(second.sent).toHaveBeenCalledOnce();
+        const reply = (jobId: string) => '42' + JSON.stringify(['market', { event: { name: 'market', action: 'job.complete' }, data: { jobId } }]);
+        await hub.handleIncoming(reply('current'), first);
+        await hub.handleIncoming(reply('other'), second);
+        expect(outcome).not.toHaveBeenCalled();
+        await hub.handleIncoming(reply('current'), second);
+        await expect(next).resolves.toMatchObject({ data: { jobId: 'current' } });
     });
 });

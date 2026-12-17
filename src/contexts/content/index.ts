@@ -11,9 +11,11 @@ import { parseTabCommand } from '../../contracts/tab-commands.js';
 import { startQol } from './qol.js';
 import { startSaiHighlighter } from './sai-highlighter.js';
 
+const documentInstance = crypto.randomUUID();
+
 function sendToBackground(message: Record<string, unknown>): void {
     try {
-        void chrome.runtime.sendMessage(encodeTabRequest(message) ?? message).catch(() => undefined);
+        void chrome.runtime.sendMessage(encodeTabRequest(message, documentInstance) ?? message).catch(() => undefined);
     } catch {
         // The content script may outlive an extension reload.
     }
@@ -185,6 +187,10 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
     sendResponse = ((response: unknown) => {
         rawSendResponse(encodeTabResponse(requestId, response));
     }) as typeof sendResponse;
+    if (request.data.documentInstance && request.data.documentInstance !== documentInstance) {
+        sendResponse({ ok: false, error: { code: 'GAME_PAGE_CHANGED', message: 'The game page was replaced' } });
+        return true;
+    }
     const type = request.data.type;
     const payload = parseTabCommand(type, request.data.payload);
     if (!payload) {
@@ -192,6 +198,10 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
         return true;
     }
     message = { type, ...payload };
+    if (type === 'V2_GAME_DOCUMENT') {
+        sendResponse({ ok: true, value: documentInstance });
+        return true;
+    }
     if (type === 'V2_GAME_READINESS') {
         void game.request('game.readiness', {}, gameReadinessSchema, 5000).then((result) => sendResponse(result));
         return true;
@@ -367,6 +377,10 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
             return true;
         }
         void game.request('game.moveStashItem', { itemId, location, x, y, rotated }, z.unknown(), 15000).then((result) => sendResponse(result));
+        return true;
+    }
+    if (type === 'V2_STASH_SORT') {
+        void game.request('game.sortStash', {}, z.unknown(), 130000).then((result) => sendResponse(result));
         return true;
     }
     if (type === 'V2_GET_MAP') {

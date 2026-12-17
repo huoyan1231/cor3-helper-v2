@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { settingsPatchSchema, settingsV1Schema, type SettingsPatch, type SettingsV1 } from '../../../contracts/storage.js';
+import { normalizeDroneRepairTarget, settingsPatchSchema, settingsV1Schema, type SettingsPatch, type SettingsV1 } from '../../../contracts/storage.js';
 import { ok, type Result } from '../../../kernel/result.js';
 import type { CoreRuntime } from '../composition/core.js';
 import type { AutomationRuntime } from '../composition/automation.js';
@@ -91,6 +91,17 @@ async function applySettingsPatch(deps: SettingsHandlerDeps, patch: SettingsPatc
             },
         };
     }
+    const repairThreshold = effective.droneRepairThreshold ?? current.droneRepairThreshold;
+    const repairTarget = effective.droneRepairTarget ?? current.droneRepairTarget;
+    if (repairTarget <= repairThreshold) {
+        return {
+            ok: false,
+            error: {
+                code: 'DRONE_REPAIR_TARGET_INVALID',
+                message: 'Repair target must be greater than the repair threshold',
+            },
+        };
+    }
     const next = await core.settings.update(effective);
     if ('autoPageRefreshEnabled' in effective
         || 'autoPageRefreshIntervalMinutes' in effective
@@ -103,6 +114,9 @@ async function applySettingsPatch(deps: SettingsHandlerDeps, patch: SettingsPatc
     }
     if ('autoJobsIntervalMinutes' in effective || 'autoJobsEnabled' in effective || 'autoFinishEnabled' in effective || 'helperMode' in effective) {
         void automation.autoJobs.scheduleNextRefresh();
+    }
+    if ('autoFinishEnabled' in effective || 'helperMode' in effective) {
+        await automation.autoFinish.onSettingsChanged(current, next);
     }
     if (!next.helperMode && hasEnabledAutomation(next)) {
         automation.scheduler.create(AUTO_REFRESH_ALARM, { periodInMinutes: 5 });
@@ -227,7 +241,13 @@ export function registerSettingsHandlers(server: CoreRuntime['server'], deps: Se
                 autoPageRefreshEnabled: false,
             }
             : parsed.data.settings;
-        const result = await applySettingsPatch(deps, imported);
+        // Old backups may predate the target field and carry threshold 100.
+        const normalizedRepair = normalizeDroneRepairTarget(imported.droneRepairThreshold, imported.droneRepairTarget);
+        const normalized = normalizedRepair.droneRepairThreshold === imported.droneRepairThreshold
+            && normalizedRepair.droneRepairTarget === imported.droneRepairTarget
+            ? imported
+            : { ...imported, ...normalizedRepair };
+        const result = await applySettingsPatch(deps, normalized);
         if (!result.ok) return result;
         deps.core.logger.info('settings', 'Settings imported from backup', {
             version: parsed.data.version,

@@ -71,6 +71,7 @@ const EXPECTED_BRIDGE_TYPES = [
     'inventory.sellFilter',
     'inventory.sellItem',
     'inventory.sort',
+    'inventory.sortOfficial',
     'inventory.view',
     'job.complete',
     'job.dismiss',

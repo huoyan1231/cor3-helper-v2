@@ -12,7 +12,7 @@ import { toVersionCode } from '../../kernel/version.js';
 import { updateCheckResultSchema, type UpdateCheckResult } from '../../contracts/update-check.js';
 import { autoPageRefreshStatusSchema, type AutoPageRefreshStatus } from '../../contracts/auto-page-refresh.js';
 import { communityRegistryViewSchema, type CommunityRegistryView } from '../../contracts/community-registry.js';
-import type { AutoDailyStatus, AutoDroneStatus, AutoExpeditionStatus, AutoFinishRunResult, AutoFinishStatus, AutoJobsSnapshot, AutoJobsStatus, AutoMailStatus, BackgroundEvent, CachedMarketView, DailyHackResult, DebugLogLine, DismissFailedSummary, DroneAutoResult, InventoryFilterOptions, InventoryFilterResult, InventoryItemSellResult, InventoryPreviewResult, InventorySortResult, InventoryView, JobAllMarketsResult, JobHistoryEntry, JobMarketSyncResult, JobQueueResult, JobQueueState, LoadoutApplyResult, LoadoutView, MailClaimResult, MarketOptionsView, ActivityState, MaintenanceForceSummary, MaintenanceTarget, NetworkDiagnostics, NetworkServerSummary, OverviewState, PopupPortal, ValuableForceMaintenanceStart, ValuableMaintenanceServer, ValuableReport, ValuableRunState, ValuableSaleResult, ValuableSearchResult, ValuableSellOptions } from '../../application/popup/portal.js';
+import type { AutoDailyStatus, AutoDroneStatus, AutoExpeditionStatus, AutoFinishRunResult, AutoFinishStatus, AutoJobsSnapshot, AutoJobsStatus, AutoMailStatus, BackgroundEvent, CachedMarketView, DailyHackResult, DebugLogLine, DismissFailedSummary, DroneAutoResult, InventoryFilterOptions, InventoryFilterResult, InventoryItemSellResult, InventoryOfficialSortResult, InventoryPreviewResult, InventorySortResult, InventoryView, JobAllMarketsResult, JobHistoryEntry, JobMarketSyncResult, JobQueueResult, JobQueueState, LoadoutApplyResult, LoadoutView, MailClaimResult, MarketOptionsView, ActivityState, MaintenanceForceSummary, MaintenanceTarget, NetworkDiagnostics, NetworkServerSummary, OverviewState, PopupPortal, ValuableForceMaintenanceStart, ValuableMaintenanceServer, ValuableReport, ValuableRunState, ValuableSaleResult, ValuableSearchResult, ValuableSellOptions } from '../../application/popup/portal.js';
 import type { NetworkOperationQueueStatus } from '../../application/network/operation-queue.js';
 import { gameReadinessSchema } from '../../application/game/readiness.js';
 import type { JobOffer } from '../../domains/jobs/model.js';
@@ -448,6 +448,9 @@ const inventorySortSchema = z.object({
     fallback: z.boolean(),
     notice: z.string().nullable(),
 }).strict();
+const inventoryOfficialSortSchema = z.object({
+    sorted: z.literal(true),
+}).strict();
 const autoFinishProgressSchema = z.object({
     index: z.number().int().nonnegative(),
     total: z.number().int().nonnegative(),
@@ -470,6 +473,7 @@ const autoFinishStatusSchema = z.object({
     last: autoFinishLastRunSchema.nullable(),
     progress: autoFinishProgressSchema.nullable(),
     nextRetryAt: z.number().nullable(),
+    nextStartAt: z.number().nullable().optional(),
     retryReason: z.string().nullable(),
     completedJobsByMarket: marketCompletedJobsSchema.default({ byMarket: {} }),
     legacyCompletedJobs: z.record(z.string(), z.string()).default({}),
@@ -1204,6 +1208,10 @@ export class ChromePopupPortal implements PopupPortal {
 
     sortInventory(mode: 'smart' | 'compact'): Promise<{ ok: true; value: InventorySortResult } | { ok: false; error: { code: string; message: string } }> {
         return this.client.request('inventory.sort', { mode }, inventorySortSchema, 600000) as Promise<{ ok: true; value: InventorySortResult } | { ok: false; error: { code: string; message: string } }>;
+    }
+
+    sortOfficialInventory(): Promise<{ ok: true; value: InventoryOfficialSortResult } | { ok: false; error: { code: string; message: string } }> {
+        return this.client.request('inventory.sortOfficial', {}, inventoryOfficialSortSchema, 130000) as Promise<{ ok: true; value: InventoryOfficialSortResult } | { ok: false; error: { code: string; message: string } }>;
     }
 
     autoJobsStatus(): Promise<{ ok: true; value: AutoJobsStatus } | { ok: false; error: { code: string; message: string } }> {

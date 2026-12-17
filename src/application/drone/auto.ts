@@ -9,12 +9,15 @@ import {
     type DroneDecisionPolicy,
     type DroneDecisionWeights,
     type DroneMission,
+    type DroneMissionEvent,
 } from '../../domains/drone/model.js';
 import type { DroneService } from './service.js';
 
 export interface DroneAutomationSettings {
     readonly repairEnabled: boolean;
     readonly repairThreshold: number;
+    /** Durability to repair to; defaults to 100 (full). */
+    readonly repairTarget?: number;
     readonly repairOnCharge: boolean;
     readonly decisionPolicy: DroneDecisionPolicy;
     readonly decisionAutoEnabled?: boolean;
@@ -26,11 +29,19 @@ export interface DroneAutomationSettings {
     readonly targetMissionConfigId?: string | null;
     readonly autoSendEnabled: boolean;
     readonly processedEventIds?: ReadonlySet<string>;
+    /** `missionId:eventId` keys already resolved inside the dedupe window. */
+    readonly resolvedEventKeys?: ReadonlySet<string>;
+}
+
+/** Stable dedupe key: the game reuses an eventId across missions and occurrences. */
+export function droneEventKey(event: Pick<DroneMissionEvent, 'missionId' | 'eventId'>): string {
+    return `${event.missionId}:${event.eventId}`;
 }
 
 export const DEFAULT_DRONE_AUTOMATION_SETTINGS: DroneAutomationSettings = {
     repairEnabled: false,
     repairThreshold: 60,
+    repairTarget: 100,
     repairOnCharge: false,
     decisionPolicy: 'off',
     decisionAutoEnabled: true,
@@ -52,6 +63,7 @@ export interface DroneAutomationResult {
     readonly retryAfterMs?: number;
     readonly blockedReason?: DroneBlockedReason;
     readonly eventId?: string;
+    readonly eventKey?: string;
 }
 
 export class DroneAutoService {
@@ -85,11 +97,16 @@ export class DroneAutoService {
         });
         const decisionAutoEnabled = settings.decisionAutoEnabled !== false
             && ((settings.decisionMode ?? 'simple') === 'score' || settings.decisionPolicy !== 'off');
-        if (decisionAutoEnabled && event.ok && event.value && !settings.processedEventIds?.has(event.value.eventId)) {
+        const currentEvent = event.ok ? event.value : null;
+        const eventKey = currentEvent ? droneEventKey(currentEvent) : null;
+        const alreadyResolved = eventKey !== null && currentEvent !== null
+            ? settings.resolvedEventKeys?.has(eventKey) ?? settings.processedEventIds?.has(currentEvent.eventId) ?? false
+            : false;
+        if (decisionAutoEnabled && event.ok && event.value && !alreadyResolved) {
             const option = (settings.decisionMode ?? 'simple') === 'score'
                 ? chooseScoredDroneEventOption(event.value, settings.decisionWeights ?? { loot: 3, risk: -2 })
                 : chooseDroneEventOption(event.value, settings.decisionPolicy);
-            this.trace?.('Drone event option selected', { eventId: event.value.eventId, option: option?.id ?? null, label: option?.label ?? null });
+            this.trace?.('Drone event option selected', { eventId: event.value.eventId, eventKey, option: option?.id ?? null, label: option?.label ?? null });
             if (option) {
                 let missionId = event.value.missionId;
                 if (!missionId) {
@@ -98,7 +115,16 @@ export class DroneAutoService {
                 }
                 const resolved = await this.drone.resolve(event.value.eventId, option.id, missionId || undefined);
                 return resolved.ok
-                    ? { ok: true, value: { status: 'launched', message: `Resolved ${event.value.type}: ${option.label}`, missionId: event.value.missionId, eventId: event.value.eventId } }
+                    ? {
+                        ok: true,
+                        value: {
+                            status: 'launched',
+                            message: `Resolved ${event.value.type}: ${option.label}`,
+                            missionId: event.value.missionId,
+                            eventId: event.value.eventId,
+                            ...(eventKey !== null ? { eventKey } : {}),
+                        },
+                    }
                     : { ok: false, error: resolved.error };
             }
         }
@@ -128,17 +154,19 @@ export class DroneAutoService {
 
         if (settings.repairEnabled) {
             const threshold = Math.max(0, Math.min(100, settings.repairThreshold));
-            const needsDurabilityRepair = state.drone.durability <= threshold;
+            const configuredTarget = Math.max(1, Math.min(100, Math.floor(settings.repairTarget ?? 100)));
+            const targetDurability = Math.min(state.drone.maxDurability, Math.max(threshold + 1, configuredTarget));
+            const needsDurabilityRepair = state.drone.durability <= threshold && state.drone.durability < targetDurability;
             // The game does not expose a separate charging flag; charging and
             // idle are both non-mission states. `repairOnCharge` therefore
             // applies to any low-battery idle drone with missing durability.
             const needsLowBatteryRepair = settings.repairOnCharge
                 && state.battery < 30
-                && state.drone.durability < state.drone.maxDurability;
-            if ((needsDurabilityRepair || needsLowBatteryRepair) && state.drone.durability < state.drone.maxDurability) {
-                const repaired = await this.drone.repair(state.drone.maxDurability);
+                && state.drone.durability < targetDurability;
+            if ((needsDurabilityRepair || needsLowBatteryRepair) && state.drone.durability < targetDurability) {
+                const repaired = await this.drone.repair(targetDurability);
                 if (repaired.ok) {
-                    return ok({ status: 'repaired', message: `Repairing to ${state.drone.maxDurability}`, missionId: null });
+                    return ok({ status: 'repaired', message: `Repairing to ${targetDurability}`, missionId: null });
                 }
                 if (/insufficient|not-enough|no-credits|credits/i.test(repaired.error.message)) {
                     return ok({ status: 'insufficient-credits', message: `Repair failed: ${repaired.error.message}`, missionId: null });

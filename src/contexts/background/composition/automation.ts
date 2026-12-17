@@ -312,9 +312,14 @@ export function createAutomationRuntime(core: CoreRuntime, game: GameRuntime): A
         snapshots: game.snapshots,
         markets,
         history,
+        gamePageUnavailable: () => core.tabs.gamePageUnavailable(),
     });
     queueRef = queue;
 
+    const canUseGamePage = async (tabId?: number): Promise<boolean> => {
+        const state = await game.minigames.state(tabId);
+        return state.ok && !state.value.open;
+    };
     const autoFinish = new AutoFinishCoordinator({
         settings,
         scheduler,
@@ -331,6 +336,8 @@ export function createAutomationRuntime(core: CoreRuntime, game: GameRuntime): A
         markets,
         snapshots: game.snapshots,
         networkOps,
+        canUseGamePage,
+        gamePageUnavailable: () => core.tabs.gamePageUnavailable(),
         humanDelay,
         getMinigameLock: () => game.jobActions.getMinigameLock(),
     });
@@ -350,6 +357,7 @@ export function createAutomationRuntime(core: CoreRuntime, game: GameRuntime): A
         tabs,
         isAutoRefreshRunning: () => autoRefresh.isRunning(),
         getMinigameLock: () => game.jobActions.getMinigameLock(),
+        canUseGamePage,
     });
     autoJobs.attachAutoFinish(autoFinish);
     autoFinish.attachAutoJobs(autoJobs);
@@ -431,18 +439,19 @@ export function createAutomationRuntime(core: CoreRuntime, game: GameRuntime): A
         logger,
         events,
         clock,
+        canReloadTab: canUseGamePage,
     });
 
     const readiness = new ReadinessRegistry({
         adapter: game.gameReadinessAdapter,
-        tabs,
         settings,
         events,
         autoJobs,
         syncAutoSolvers: core.syncAutoSolvers,
-        onReady: (tabId) => {
+        onReady: async (tabId) => {
             game.loadout.invalidate();
-            void pageReload.handleGameReady(tabId);
+            await autoFinish.pageReady();
+            return pageReload.handleGameReady(tabId);
         },
     });
 

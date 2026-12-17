@@ -14,6 +14,7 @@ import {
     chooseScoredDecisionOption,
     decisionScore,
 } from '../../../domains/expeditions/model.js';
+import { visibleMarketOrder } from '../../../domains/expeditions/selection.js';
 import { DRONE_EXPEDITION_PROFILE, MERC_EXPEDITION_PROFILES, buildDroneCardState, mercProfileKeyForMarket, partitionExpeditions } from '../../../application/expeditions/view.js';
 import { AutomationCard } from '../../components/AutomationCard.js';
 import { InfoTip } from '../../components/InfoTip.js';
@@ -30,6 +31,8 @@ export interface AutoExpeditionCardProps {
     readonly settings: SettingsV1 | null;
     readonly expeditions: ExpeditionOverview | null;
     readonly drone: DroneState | null;
+    /** Last failed drone view refresh, shown instead of silently stale data. */
+    readonly droneLoadError?: string | null;
     readonly mercBusy: boolean;
     readonly mercLoading: boolean;
     readonly droneBusy: boolean;
@@ -285,6 +288,7 @@ export function AutoExpeditionCard({
     settings,
     expeditions,
     drone,
+    droneLoadError,
     mercBusy,
     mercLoading,
     droneBusy,
@@ -310,6 +314,9 @@ export function AutoExpeditionCard({
     const [tab, setTab] = useState<TabKey>('merc');
     const [mercError, setMercError] = useState<string | null>(null);
     const [droneError, setDroneError] = useState<string | null>(null);
+    const [droneRepairTargetInput, setDroneRepairTargetInput] = useState('100');
+    const [droneRepairTargetError, setDroneRepairTargetError] = useState<string | null>(null);
+    const [droneRepairWarning, setDroneRepairWarning] = useState<string | null>(null);
 
     const mercOptionsOpen = panelOpen['auto-expedition.merc.options'] ?? true;
     const mercSelectionOpen = panelOpen['auto-expedition.merc.selection'] ?? true;
@@ -330,24 +337,35 @@ export function AutoExpeditionCard({
         return true;
     };
 
-    const mercGlobalMode = settings?.mercSelectionMode === 'global';
+    const mercSelectionMode: SettingsV1['mercSelectionMode'] = settings?.mercSelectionMode ?? 'market';
+    const mercGlobalMode = mercSelectionMode === 'global';
     const mercMaxPrice = settings?.mercMaxPrice ?? null;
     const mercMinCredits = settings?.mercMinCredits ?? 50000;
     const mercOrder = settings?.mercMarketOrder ?? ['core', 'usol', 'usol-elite'];
+    const visibleMercOrder = visibleMarketOrder(mercSelectionMode, mercOrder);
     const decisionMode = settings?.mercDecisionMode ?? 'simple';
     const decisionLoot = settings?.mercDecisionScoreLoot ?? 1;
     const decisionRisk = settings?.mercDecisionScoreRisk ?? -5;
     const droneDecisionMode = settings?.droneDecisionMode ?? 'simple';
     const droneDecisionLoot = settings?.droneDecisionScoreLoot ?? 3;
     const droneDecisionRisk = settings?.droneDecisionScoreRisk ?? -2;
+    const droneRepairThreshold = settings?.droneRepairThreshold ?? 60;
+    const droneRepairTarget = settings?.droneRepairTarget ?? 100;
+
+    useEffect(() => {
+        setDroneRepairTargetInput(String(droneRepairTarget));
+    }, [droneRepairTarget]);
 
     const moveMarket = (index: number, direction: -1 | 1) => {
-        const next = [...mercOrder];
         const target = index + direction;
-        if (target < 0 || target >= next.length) return;
-        const value = next[index]!;
-        next[index] = next[target]!;
-        next[target] = value;
+        if (target < 0 || target >= visibleMercOrder.length) return;
+        const next = [...mercOrder];
+        const currentIndex = next.indexOf(visibleMercOrder[index]!);
+        const targetIndex = next.indexOf(visibleMercOrder[target]!);
+        if (currentIndex < 0 || targetIndex < 0) return;
+        const value = next[currentIndex]!;
+        next[currentIndex] = next[targetIndex]!;
+        next[targetIndex] = value;
         void updateSettings({ mercMarketOrder: next });
     };
 
@@ -707,24 +725,31 @@ export function AutoExpeditionCard({
                                 </div>
                             </div>
 
-                            <label class="v2-field">
-                                <span>{tr('Cheapest mercenary strategy')}</span>
-                                <select
-                                    value={settings?.mercSelectionMode ?? 'market'}
-                                    onInput={(event) => void updateSettings({ mercSelectionMode: (event.currentTarget as HTMLSelectElement).value as 'market' | 'global' })}
-                                >
-                                    <option value="market">{tr('Lowest price within market order')}</option>
-                                    <option value="global">{tr('Lowest price globally')}</option>
-                                </select>
-                            </label>
+                            <div class="v2-expedition-setting-row">
+                                <div>
+                                    <strong>{tr('Mercenary selection strategy')}</strong>
+                                    <p class="v2-muted">{tr('Choose an available mercenary under the rules below.')}</p>
+                                </div>
+                                <div class="v2-expedition-inline">
+                                    <select
+                                        class="v2-expedition-strategy-select"
+                                        value={mercSelectionMode}
+                                        onInput={(event) => void updateSettings({ mercSelectionMode: (event.currentTarget as HTMLSelectElement).value as SettingsV1['mercSelectionMode'] })}
+                                    >
+                                        <option value="market">{tr('Lowest price within market order')}</option>
+                                        <option value="market-highest">{tr('Highest price within market order')}</option>
+                                        <option value="global">{tr('Lowest price globally')}</option>
+                                    </select>
+                                </div>
+                            </div>
 
                             {!mercGlobalMode ? (
                             <div class="v2-expedition-order">
                                 <div class="v2-expedition-order-head">
                                     <strong>{tr('Mercenary market order')}</strong>
-                                    <InfoTip text={tr('In market order mode, the first market with an available mercenary wins. Global mode ignores this order.')} />
+                                    <InfoTip text={tr('In market order modes, the first market with an available mercenary wins. The highest-price mode excludes elite mercenaries. Global mode ignores this order.')} />
                                 </div>
-                                {mercOrder.map((key, index) => (
+                                {visibleMercOrder.map((key, index) => (
                                     <div class="v2-expedition-order-row" key={key}>
                                         <span>{MERC_MARKET_LABEL[key] ?? key}</span>
                                         <button
@@ -736,7 +761,7 @@ export function AutoExpeditionCard({
                                         </button>
                                         <button
                                             type="button"
-                                            disabled={index === mercOrder.length - 1}
+                                            disabled={index === visibleMercOrder.length - 1}
                                             onClick={() => moveMarket(index, 1)}
                                         >
                                             ↓
@@ -1158,6 +1183,11 @@ export function AutoExpeditionCard({
                             />
                         </div>
                         {droneError ? <p class="v2-muted v2-text-error">{droneError}</p> : null}
+                        {droneLoadError ? (
+                            <p class="v2-muted v2-text-error">
+                                {tr('Drone data could not be refreshed: {error}', { error: droneLoadError })}
+                            </p>
+                        ) : null}
 
                         <div class="v2-expedition-setting-row">
                             <div>
@@ -1174,23 +1204,78 @@ export function AutoExpeditionCard({
                         {(settings?.droneRepairEnabled ?? false) ? (
                             <div class="v2-expedition-subsettings">
                                 <label class="v2-field">
-                                    <span>{tr('Repair when durability is below')}</span>
+                                    <span>{tr('Repair when durability is at or below')}</span>
                                     <input
                                         type="number"
                                         min={0}
                                         max={100}
-                                        value={settings?.droneRepairThreshold ?? 60}
+                                        value={droneRepairThreshold}
                                         onInput={(event) => {
                                             const value = Number((event.currentTarget as HTMLInputElement).value);
                                             if (!Number.isFinite(value) || value < 0 || value > 100) {
+                                                setDroneRepairWarning(null);
                                                 setDroneError(tr('Durability threshold must be between 0 and 100.'));
                                                 return;
                                             }
+                                            const threshold = Math.floor(value);
+                                            if (threshold >= droneRepairTarget) {
+                                                setDroneError(null);
+                                                setDroneRepairWarning(tr('Repair threshold must be less than the repair target.'));
+                                                return;
+                                            }
+                                            setDroneRepairWarning(null);
                                             setDroneError(null);
-                                            void updateSettings({ droneRepairThreshold: Math.floor(value) });
+                                            void updateSettings({ droneRepairThreshold: threshold });
                                         }}
                                     />
                                 </label>
+                                <label class="v2-field">
+                                    <span>{tr('Repair durability to')}</span>
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        max={100}
+                                        step={1}
+                                        value={droneRepairTargetInput}
+                                        onInput={(event) => {
+                                            setDroneRepairTargetInput((event.currentTarget as HTMLInputElement).value);
+                                            if (droneRepairTargetError) setDroneRepairTargetError(null);
+                                            if (droneRepairWarning) setDroneRepairWarning(null);
+                                        }}
+                                        onBlur={() => {
+                                            const raw = droneRepairTargetInput.trim();
+                                            const value = Number(raw);
+                                            if (raw.length === 0 || !Number.isFinite(value) || value < 1 || value > 100) {
+                                                setDroneRepairTargetError(tr('Repair target must be between 1 and 100.'));
+                                                return;
+                                            }
+                                            const target = Math.floor(value);
+                                            if (target <= droneRepairThreshold) {
+                                                setDroneRepairTargetError(tr('Repair target must be greater than the repair threshold.'));
+                                                return;
+                                            }
+                                            setDroneRepairTargetError(null);
+                                            setDroneRepairWarning(null);
+                                            if (target === droneRepairTarget) {
+                                                setDroneRepairTargetInput(String(target));
+                                                return;
+                                            }
+                                            void updateSettings({ droneRepairTarget: target }, 'drone').then((done) => {
+                                                if (done) setDroneRepairTargetInput(String(target));
+                                                else setDroneRepairTargetError(tr('Setting update failed'));
+                                            });
+                                        }}
+                                        onKeyDown={(event) => {
+                                            if (event.key === 'Enter') (event.currentTarget as HTMLInputElement).blur();
+                                        }}
+                                    />
+                                </label>
+                                {droneRepairWarning ? (
+                                    <p class="v2-muted v2-text-warn v2-expedition-field-error">{droneRepairWarning}</p>
+                                ) : null}
+                                {droneRepairTargetError ? (
+                                    <p class="v2-muted v2-text-error v2-expedition-field-error">{droneRepairTargetError}</p>
+                                ) : null}
                                 <div class="v2-expedition-setting-row">
                                     <div>
                                         <strong>{tr('Repair while charging')}</strong>
