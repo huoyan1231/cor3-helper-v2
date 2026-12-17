@@ -1,3 +1,4 @@
+import { parseSimpleDecryptProgress, scoreSimpleDecryptButton } from '../../domains/minigame/simple-decrypt.js';
 import { solveIceWall } from './ice-wall-solver.js';
 import {
     ConfigHackModelError,
@@ -139,7 +140,18 @@ function reportMinigameStuck(kind: string, reason: string): void {
 }
 
 function simpleDecryptApp(): Element | null {
-    return document.querySelector('[data-component-name="SimpleDecryptApplication"], [data-sentry-component="SimpleDecryptApplication"], [data-component-name="SimpleDecryptionApplication"], [data-sentry-component="SimpleDecryptionApplication"], [data-component-name="DecryptionApplication"], [data-sentry-component="DecryptionApplication"]');
+    return document.querySelector([
+        '[data-component-name="SimpleDecryptApplication"]',
+        '[data-sentry-component="SimpleDecryptApplication"]',
+        '[data-component-name="SimpleDecryptionApplication"]',
+        '[data-sentry-component="SimpleDecryptionApplication"]',
+        '[data-component-name="DecryptionApplication"]',
+        '[data-sentry-component="DecryptionApplication"]',
+        '[data-component-name*="SimpleDecrypt"]',
+        '[data-sentry-component*="SimpleDecrypt"]',
+        '[data-component-name*="SimpleHack"]',
+        '[data-sentry-component*="SimpleHack"]',
+    ].join(', '));
 }
 
 function configHackApp(): Element | null {
@@ -152,26 +164,45 @@ function iceWallApp(): Element | null {
     return document.querySelector('[data-component-name="IceWallBreakApplication"], [data-sentry-component="IceWallBreakApplication"], [data-component-name="WallBoard"], [data-sentry-component="WallBoard"]');
 }
 
-function decryptButton(): HTMLElement | null {
-    return document.querySelector('[data-sentry-element="DecryptButtonStyled"], button.go1966296074');
+function decryptButton(app: Element | null): HTMLElement | null {
+    const scope = app ?? document;
+    let best: HTMLElement | null = null;
+    let bestScore = 0;
+    for (const element of Array.from(scope.querySelectorAll<HTMLElement>(
+        'button, [role="button"], input[type="button"], input[type="submit"], [data-sentry-element="DecryptButtonStyled"]',
+    ))) {
+        const text = element instanceof HTMLInputElement ? element.value : element.textContent ?? '';
+        const meta = ['aria-label', 'title', 'data-sentry-element', 'data-component-name', 'class']
+            .map((name) => element.getAttribute(name) ?? '')
+            .join(' ');
+        const disabled = (element as HTMLButtonElement).disabled === true || element.getAttribute('aria-disabled') === 'true';
+        const score = scoreSimpleDecryptButton({ text, meta, disabled });
+        if (score > bestScore) {
+            best = element;
+            bestScore = score;
+        }
+    }
+    return best;
 }
 
 function progressPercent(): number | null {
-    const label = document.querySelector('[data-sentry-element="FooterCenterLabelStyled"]');
-    if (!label) return null;
-    const match = (label.textContent ?? '').match(/(\d+)\s*%/);
-    return match?.[1] ? Number(match[1]) : null;
+    const root = simpleDecryptApp() ?? document.body;
+    const bars = Array.from(root.querySelectorAll<HTMLElement>('[style*="width"], [role="progressbar"]')).map((element) => ({
+        style: element.getAttribute('style'),
+        ariaValueNow: element.getAttribute('aria-valuenow'),
+    }));
+    return parseSimpleDecryptProgress(root.textContent ?? '', bars);
 }
 
 async function solveSimpleDecrypt(session: MinigameSession, deadline: number): Promise<MinigameResult> {
     await sleep(500);
     if (!isLive(session, deadline)) return { kind: 'simple-decrypt', solved: false, message: 'aborted' };
-    let button = decryptButton();
+    let button = decryptButton(simpleDecryptApp());
     const buttonWaitStarted = Date.now();
     while (!button && Date.now() - buttonWaitStarted < 10_000 && Date.now() < deadline) {
         if (!isLive(session, deadline)) return { kind: 'simple-decrypt', solved: false, message: 'aborted' };
         await sleep(250);
-        button = decryptButton();
+        button = decryptButton(simpleDecryptApp());
     }
     if (!button) {
         reportMinigameStuck('simple-decrypt', 'decrypt button did not render');

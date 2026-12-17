@@ -147,6 +147,7 @@ async function buildTarget(target) {
     await entry('src/contexts/background/index.ts', 'background.js');
     await entry('src/contexts/main-world/index.ts', 'main-world.js');
     await entry('src/contexts/content/index.ts', 'content.js');
+    await entry('src/contexts/simple-hack/index.ts', 'simple-hack.js');
     await entry('src/contexts/popup/index.tsx', 'popup.js');
     await entry('src/contexts/sidepanel/index.tsx', 'sidepanel.js');
     await entry('src/contexts/devtools/index.ts', 'devtools.js');

@@ -114,6 +114,10 @@ Selective upstream/v2 merge (2026-12-17):
 - Mercenary selection gains the `highest-price` policy; old `veterans` saves still migrate to `mercGetRidOfVeterans`. Warehouse adopts the upstream official sort two-step confirm and reorganized page while keeping the fork batch-sell/modal flows; low-level expansion offers are hidden.
 - WS pushes use `PushSnapshot` timestamps and log mail cache age; settings/destructive actions use `ActionButton` with warning tone. Branch/Gitee/signed-self-update/release-only changes were deliberately not merged; fork identity, community naming, Firefox build rules and the removed FAQ/Branch tabs stay unchanged.
 
+Simple Decrypt external page:
+
+- `simple-hack.js` is a standalone content script for `https://svc-corie.cor3.gg/games/simple-hack*`. It reads `autoSimpleDecryptEnabled` and `helperMode` directly from `v2.settings` in `chrome.storage.local`, watches storage changes, and never depends on the game tab bridge. Both this script and the main-world solver use `scoreSimpleDecryptButton()` and `parseSimpleDecryptProgress()` so they accept adaptive button labels and text/width/aria progress sources; the external page requires 100% plus a 3-second delay before finishing. Do not reintroduce a static button selector or a hard-coded server path table.
+
 Auth status display:
 
 - `useSettings()` polls `auth.status` every 15 s in addition to the initial load, because `ChromeTabAuthAdapter.status()` queries the live game tab. The content script emits `game.readiness` on every game page load (manual reload or Auto Refresh), and `usePortalEvents` calls `reloadAuth` on that event so the top-right auth tag updates immediately. The toolbar `WelcomeApp` has the same 15 s poll plus `game.readiness` subscription. The tag remains clickable via `refreshSession` in `SidePanelApp`.

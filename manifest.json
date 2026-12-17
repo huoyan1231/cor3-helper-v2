@@ -55,6 +55,16 @@
         "content.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://svc-corie.cor3.gg/games/simple-hack*"
+      ],
+      "js": [
+        "simple-hack.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
     }
   ],
   "devtools_page": "devtools.html"
