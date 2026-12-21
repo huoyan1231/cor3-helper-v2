@@ -17,6 +17,7 @@ const responseSchema = z.union([
 
 interface RuntimeSettings {
     readonly enabled: boolean;
+    readonly compact: boolean;
     readonly position: 'bottom-left' | 'bottom-right';
     readonly scale: number;
     readonly language: UiLanguage;
@@ -54,12 +55,14 @@ function readRuntime(): Promise<RuntimeSettings> {
         const settings = parseContentSettings(stored[CONTENT_SETTINGS_KEY]);
         return {
             enabled: settings?.inPageNotificationsEnabled ?? false,
+            compact: settings?.inPageNotificationsCompact ?? false,
             position: settings?.inPageNotificationPosition ?? 'bottom-left',
             scale: settings?.inPageNotificationScale ?? 1,
             language: settings?.uiLanguage ?? 'en',
         };
     }).catch(() => ({
         enabled: false,
+        compact: false,
         position: 'bottom-left',
         scale: 1,
         language: 'en',
@@ -79,6 +82,10 @@ function removeOverlay(): void {
 }
 
 function render(snapshot: PageNotificationSnapshot, runtime: RuntimeSettings): void {
+    if (snapshot.lines.length === 0) {
+        removeOverlay();
+        return;
+    }
     ensureStyles();
     let root = document.getElementById(OVERLAY_ID);
     if (!root) {
@@ -89,10 +96,14 @@ function render(snapshot: PageNotificationSnapshot, runtime: RuntimeSettings): v
     root.className = runtime.position === 'bottom-right' ? 'is-right' : 'is-left';
     root.style.setProperty('--cor3-notification-scale', String(runtime.scale));
 
-    const title = document.createElement('div');
-    title.className = 'cor3-notification-title';
-    title.textContent = translate(runtime.language, 'COR3 Helper');
-    const lines = snapshot.lines.map((item) => {
+    const children: Element[] = [];
+    if (!runtime.compact) {
+        const title = document.createElement('div');
+        title.className = 'cor3-notification-title';
+        title.textContent = translate(runtime.language, 'COR3 Helper');
+        children.push(title);
+    }
+    for (const item of snapshot.lines) {
         const row = document.createElement('div');
         row.className = `cor3-notification-line is-${item.tone}`;
         const label = document.createElement('span');
@@ -100,9 +111,9 @@ function render(snapshot: PageNotificationSnapshot, runtime: RuntimeSettings): v
         const value = document.createElement('span');
         value.textContent = translate(runtime.language, item.value, item.vars);
         row.append(label, value);
-        return row;
-    });
-    root.replaceChildren(title, ...lines);
+        children.push(row);
+    }
+    root.replaceChildren(...children);
 }
 
 async function requestOverview(): Promise<OverviewState | null> {
@@ -119,7 +130,7 @@ async function requestOverview(): Promise<OverviewState | null> {
 async function refresh(runtime: RuntimeSettings, generation: number): Promise<void> {
     const overview = await requestOverview();
     if (generation !== currentGeneration) return;
-    render(buildPageNotificationSnapshot(overview), runtime);
+    render(buildPageNotificationSnapshot(overview, Date.now(), runtime.compact), runtime);
 }
 
 let currentGeneration = 0;

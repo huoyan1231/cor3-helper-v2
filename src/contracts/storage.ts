@@ -144,8 +144,9 @@ export const settingsV1Schema = z.object({
     valuableForceMaintenanceEnabled: z.boolean().default(false),
     /** In-page overview-status notification overlay on the game tab. */
     inPageNotificationsEnabled: z.boolean().default(false),
+    inPageNotificationsCompact: z.boolean().default(false),
     inPageNotificationPosition: z.enum(IN_PAGE_NOTIFICATION_POSITIONS).default('bottom-left'),
-    inPageNotificationScale: z.number().min(0.75).max(1.5).default(1),
+    inPageNotificationScale: z.number().min(0.75).max(3).default(1),
 }).strip();
 
 /**

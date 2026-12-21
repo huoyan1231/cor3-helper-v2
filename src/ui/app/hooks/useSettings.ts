@@ -55,6 +55,7 @@ export interface SettingsState {
         enabled: boolean,
     ) => Promise<void>;
     readonly changeInPageNotifications: (enabled: boolean) => Promise<void>;
+    readonly changeInPageNotificationsCompact: (enabled: boolean) => Promise<void>;
     readonly changeInPageNotificationPosition: (position: InPageNotificationPosition) => Promise<void>;
     readonly changeInPageNotificationScale: (scale: number) => Promise<void>;
     readonly changeLanguage: (next: UiLanguage) => Promise<void>;
@@ -253,6 +254,12 @@ export function useSettings(portal: PopupPortal, deps: SettingsDeps, initial?: W
         else reportDetail(response.error.message);
     }, [portal, reportDetail]);
 
+    const changeInPageNotificationsCompact = useCallback(async (enabled: boolean) => {
+        const response = await portal.updateSettings({ inPageNotificationsCompact: enabled });
+        if (response.ok) setSettings(response.value);
+        else reportDetail(response.error.message);
+    }, [portal, reportDetail]);
+
     const changeInPageNotificationPosition = useCallback(async (position: InPageNotificationPosition) => {
         const response = await portal.updateSettings({ inPageNotificationPosition: position });
         if (response.ok) setSettings(response.value);
@@ -260,7 +267,7 @@ export function useSettings(portal: PopupPortal, deps: SettingsDeps, initial?: W
     }, [portal, reportDetail]);
 
     const changeInPageNotificationScale = useCallback(async (scale: number) => {
-        const value = Math.min(1.5, Math.max(0.75, Math.round(scale * 100) / 100));
+        const value = Math.min(3, Math.max(0.75, Math.round(scale * 100) / 100));
         const response = await portal.updateSettings({ inPageNotificationScale: value });
         if (response.ok) setSettings(response.value);
         else reportDetail(response.error.message);
@@ -384,6 +391,7 @@ export function useSettings(portal: PopupPortal, deps: SettingsDeps, initial?: W
         changeMysteryEgg,
         changeQol,
         changeInPageNotifications,
+        changeInPageNotificationsCompact,
         changeInPageNotificationPosition,
         changeInPageNotificationScale,
         changeLanguage,

@@ -34,6 +34,7 @@ export function SettingsPanel({ settings, connection, network, gameStatus, onOpe
             onChangeMysteryEgg={settings.changeMysteryEgg}
             onChangeQol={settings.changeQol}
             onChangeInPageNotifications={settings.changeInPageNotifications}
+            onChangeInPageNotificationsCompact={settings.changeInPageNotificationsCompact}
             onChangeInPageNotificationPosition={settings.changeInPageNotificationPosition}
             onChangeInPageNotificationScale={settings.changeInPageNotificationScale}
             onExportSettings={settings.exportSettings}

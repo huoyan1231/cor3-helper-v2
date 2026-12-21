@@ -81,4 +81,15 @@ describe('buildPageNotificationSnapshot', () => {
         expect(lines).toContainEqual({ label: 'Auto Jobs', value: 'Error', tone: 'error' });
         expect(lines).toContainEqual({ label: 'Last error', value: '{message}', tone: 'error', vars: { message: 'socket closed' } });
     });
+
+    it('compact mode lists only running automations and is empty when idle', () => {
+        expect(buildPageNotificationSnapshot(overview(), NOW, true).lines).toEqual([]);
+        const lines = buildPageNotificationSnapshot(overview({
+            automations: [
+                automation({ running: true }),
+                automation({ key: 'auto-mail', label: 'Mailbox collect', enabled: true, running: false }),
+            ],
+        }), NOW, true).lines;
+        expect(lines).toEqual([{ label: 'Auto Jobs', value: 'Running', tone: 'ok' }]);
+    });
 });

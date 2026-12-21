@@ -45,7 +45,19 @@ function automationValue(automation: OverviewAutomation, now: number): string {
 }
 
 /** Builds the in-page overlay view from the same state used by the Overview tab. */
-export function buildPageNotificationSnapshot(overview: OverviewState | null, now = Date.now()): PageNotificationSnapshot {
+export function buildPageNotificationSnapshot(
+    overview: OverviewState | null,
+    now = Date.now(),
+    compact = false,
+): PageNotificationSnapshot {
+    if (compact) {
+        if (!overview) return { lines: [] };
+        return {
+            lines: overview.automations
+                .filter((automation) => automation.running)
+                .map((automation) => line(automation.label, 'Running', 'ok')),
+        };
+    }
     if (!overview) {
         return { lines: [line('Extension status', 'Status unavailable', 'muted')] };
     }

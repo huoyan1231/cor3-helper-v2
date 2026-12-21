@@ -34,6 +34,7 @@ export interface SettingsPageProps {
         enabled: boolean,
     ) => void | Promise<void>;
     readonly onChangeInPageNotifications: (enabled: boolean) => void | Promise<void>;
+    readonly onChangeInPageNotificationsCompact: (enabled: boolean) => void | Promise<void>;
     readonly onChangeInPageNotificationPosition: (position: InPageNotificationPosition) => void | Promise<void>;
     readonly onChangeInPageNotificationScale: (scale: number) => void | Promise<void>;
     readonly onExportSettings: () => Promise<string | null>;
@@ -78,6 +79,7 @@ export function SettingsPage({
     onChangeMysteryEgg,
     onChangeQol,
     onChangeInPageNotifications,
+    onChangeInPageNotificationsCompact,
     onChangeInPageNotificationPosition,
     onChangeInPageNotificationScale,
     onExportSettings,
@@ -399,6 +401,18 @@ export function SettingsPage({
                     </div>
                     <div class="v2-settings-row">
                         <div class="v2-settings-copy">
+                            <strong>{t(language, 'settings.notifications.compact')}</strong>
+                            <span class="v2-muted">{t(language, 'settings.notifications.compact.desc')}</span>
+                        </div>
+                        <ToggleSwitch
+                            checked={settings?.inPageNotificationsCompact ?? false}
+                            disabled={!settings}
+                            label={t(language, 'settings.notifications.compact')}
+                            onChange={(next) => void onChangeInPageNotificationsCompact(next)}
+                        />
+                    </div>
+                    <div class="v2-settings-row">
+                        <div class="v2-settings-copy">
                             <strong>{t(language, 'settings.notifications.position')}</strong>
                             <span class="v2-muted">{t(language, 'settings.notifications.position.desc')}</span>
                         </div>
@@ -421,7 +435,7 @@ export function SettingsPage({
                         <input
                             type="range"
                             min={0.75}
-                            max={1.5}
+                            max={3}
                             step={0.05}
                             value={settings?.inPageNotificationScale ?? 1}
                             disabled={!settings}
