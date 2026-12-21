@@ -56,6 +56,7 @@ export interface SettingsState {
     ) => Promise<void>;
     readonly changeInPageNotifications: (enabled: boolean) => Promise<void>;
     readonly changeInPageNotificationsCompact: (enabled: boolean) => Promise<void>;
+    readonly changeInPageNotificationsShowAutomationStates: (enabled: boolean) => Promise<void>;
     readonly changeInPageNotificationPosition: (position: InPageNotificationPosition) => Promise<void>;
     readonly changeInPageNotificationScale: (scale: number) => Promise<void>;
     readonly changeLanguage: (next: UiLanguage) => Promise<void>;
@@ -260,6 +261,12 @@ export function useSettings(portal: PopupPortal, deps: SettingsDeps, initial?: W
         else reportDetail(response.error.message);
     }, [portal, reportDetail]);
 
+    const changeInPageNotificationsShowAutomationStates = useCallback(async (enabled: boolean) => {
+        const response = await portal.updateSettings({ inPageNotificationsShowAutomationStates: enabled });
+        if (response.ok) setSettings(response.value);
+        else reportDetail(response.error.message);
+    }, [portal, reportDetail]);
+
     const changeInPageNotificationPosition = useCallback(async (position: InPageNotificationPosition) => {
         const response = await portal.updateSettings({ inPageNotificationPosition: position });
         if (response.ok) setSettings(response.value);
@@ -392,6 +399,7 @@ export function useSettings(portal: PopupPortal, deps: SettingsDeps, initial?: W
         changeQol,
         changeInPageNotifications,
         changeInPageNotificationsCompact,
+        changeInPageNotificationsShowAutomationStates,
         changeInPageNotificationPosition,
         changeInPageNotificationScale,
         changeLanguage,

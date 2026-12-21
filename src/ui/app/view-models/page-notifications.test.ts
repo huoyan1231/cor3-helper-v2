@@ -92,4 +92,10 @@ describe('buildPageNotificationSnapshot', () => {
         }), NOW, true).lines;
         expect(lines).toEqual([{ label: 'Auto Jobs', value: 'Running', tone: 'ok' }]);
     });
+
+    it('can hide per-automation state lines in full mode', () => {
+        const lines = buildPageNotificationSnapshot(overview(), NOW, false, false).lines;
+        expect(lines).toContainEqual({ label: 'Extension status', value: 'Healthy', tone: 'ok' });
+        expect(lines.some((item) => item.label === 'Auto Jobs')).toBe(false);
+    });
 });

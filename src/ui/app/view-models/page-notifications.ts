@@ -49,6 +49,7 @@ export function buildPageNotificationSnapshot(
     overview: OverviewState | null,
     now = Date.now(),
     compact = false,
+    showAutomationStates = true,
 ): PageNotificationSnapshot {
     if (compact) {
         if (!overview) return { lines: [] };
@@ -113,8 +114,10 @@ export function buildPageNotificationSnapshot(
     }
 
     const recentError = recentAutomationError(overview, now);
-    for (const automation of overview.automations) {
-        lines.push(line(automation.label, automationValue(automation, now), automationTone(automation, now)));
+    if (showAutomationStates) {
+        for (const automation of overview.automations) {
+            lines.push(line(automation.label, automationValue(automation, now), automationTone(automation, now)));
+        }
     }
     if (recentError?.automation.lastError) {
         lines.push(line('Last error', '{message}', 'error', { message: recentError.automation.lastError }));

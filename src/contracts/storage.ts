@@ -145,6 +145,7 @@ export const settingsV1Schema = z.object({
     /** In-page overview-status notification overlay on the game tab. */
     inPageNotificationsEnabled: z.boolean().default(false),
     inPageNotificationsCompact: z.boolean().default(false),
+    inPageNotificationsShowAutomationStates: z.boolean().default(true),
     inPageNotificationPosition: z.enum(IN_PAGE_NOTIFICATION_POSITIONS).default('bottom-left'),
     inPageNotificationScale: z.number().min(0.75).max(3).default(1),
 }).strip();

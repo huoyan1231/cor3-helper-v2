@@ -35,6 +35,7 @@ export interface SettingsPageProps {
     ) => void | Promise<void>;
     readonly onChangeInPageNotifications: (enabled: boolean) => void | Promise<void>;
     readonly onChangeInPageNotificationsCompact: (enabled: boolean) => void | Promise<void>;
+    readonly onChangeInPageNotificationsShowAutomationStates: (enabled: boolean) => void | Promise<void>;
     readonly onChangeInPageNotificationPosition: (position: InPageNotificationPosition) => void | Promise<void>;
     readonly onChangeInPageNotificationScale: (scale: number) => void | Promise<void>;
     readonly onExportSettings: () => Promise<string | null>;
@@ -80,6 +81,7 @@ export function SettingsPage({
     onChangeQol,
     onChangeInPageNotifications,
     onChangeInPageNotificationsCompact,
+    onChangeInPageNotificationsShowAutomationStates,
     onChangeInPageNotificationPosition,
     onChangeInPageNotificationScale,
     onExportSettings,
@@ -409,6 +411,18 @@ export function SettingsPage({
                             disabled={!settings}
                             label={t(language, 'settings.notifications.compact')}
                             onChange={(next) => void onChangeInPageNotificationsCompact(next)}
+                        />
+                    </div>
+                    <div class="v2-settings-row">
+                        <div class="v2-settings-copy">
+                            <strong>{t(language, 'settings.notifications.showAutomationStates')}</strong>
+                            <span class="v2-muted">{t(language, 'settings.notifications.showAutomationStates.desc')}</span>
+                        </div>
+                        <ToggleSwitch
+                            checked={settings?.inPageNotificationsShowAutomationStates ?? true}
+                            disabled={!settings || (settings?.inPageNotificationsCompact ?? false)}
+                            label={t(language, 'settings.notifications.showAutomationStates')}
+                            onChange={(next) => void onChangeInPageNotificationsShowAutomationStates(next)}
                         />
                     </div>
                     <div class="v2-settings-row">

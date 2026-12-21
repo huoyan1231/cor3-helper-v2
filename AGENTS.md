@@ -121,7 +121,7 @@ Simple Decrypt external page:
 
 In-page notifications:
 
-- `inPageNotificationsEnabled` is `false` by default. `inPageNotificationsCompact` is also `false`: when enabled, the overlay lists only automations whose `overview.automations[].running` is true and removes itself entirely when none are running. `inPageNotificationPosition` is `bottom-left` by default and can be `bottom-right`; `inPageNotificationScale` is a 0.75–3 slider value (75%–300%). The Settings page owns these controls and `useSettings` persists them through `portal.updateSettings`.
+- `inPageNotificationsEnabled` is `false` by default. `inPageNotificationsCompact` is also `false`: when enabled, the overlay lists only automations whose `overview.automations[].running` is true and removes itself entirely when none are running. `inPageNotificationsShowAutomationStates` defaults to `true` and only affects full mode: when false, the per-automation enabled/running rows are omitted while health/session/game/queue/error lines remain. `inPageNotificationPosition` is `bottom-left` by default and can be `bottom-right`; `inPageNotificationScale` is a 0.75–3 slider value (75%–300%). The Settings page owns these controls and `useSettings` persists them through `portal.updateSettings`.
 - The game-tab content script renders a pointer-events-none overlay only in the top frame. It polls the background with `V2_NOTIFICATION_STATE` every 10 seconds and on storage changes; the background responds with the same `buildOverviewState()` used by `overview.state`, and `buildPageNotificationSnapshot()` formats the health/session/game/queue/automation lines. No bearer token or raw browser session value is placed in the DOM overlay.
 
 Auth status display:

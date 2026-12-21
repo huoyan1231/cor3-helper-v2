@@ -35,6 +35,7 @@ export function SettingsPanel({ settings, connection, network, gameStatus, onOpe
             onChangeQol={settings.changeQol}
             onChangeInPageNotifications={settings.changeInPageNotifications}
             onChangeInPageNotificationsCompact={settings.changeInPageNotificationsCompact}
+            onChangeInPageNotificationsShowAutomationStates={settings.changeInPageNotificationsShowAutomationStates}
             onChangeInPageNotificationPosition={settings.changeInPageNotificationPosition}
             onChangeInPageNotificationScale={settings.changeInPageNotificationScale}
             onExportSettings={settings.exportSettings}

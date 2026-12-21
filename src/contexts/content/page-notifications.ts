@@ -18,6 +18,7 @@ const responseSchema = z.union([
 interface RuntimeSettings {
     readonly enabled: boolean;
     readonly compact: boolean;
+    readonly showAutomationStates: boolean;
     readonly position: 'bottom-left' | 'bottom-right';
     readonly scale: number;
     readonly language: UiLanguage;
@@ -56,6 +57,7 @@ function readRuntime(): Promise<RuntimeSettings> {
         return {
             enabled: settings?.inPageNotificationsEnabled ?? false,
             compact: settings?.inPageNotificationsCompact ?? false,
+            showAutomationStates: settings?.inPageNotificationsShowAutomationStates ?? true,
             position: settings?.inPageNotificationPosition ?? 'bottom-left',
             scale: settings?.inPageNotificationScale ?? 1,
             language: settings?.uiLanguage ?? 'en',
@@ -63,6 +65,7 @@ function readRuntime(): Promise<RuntimeSettings> {
     }).catch(() => ({
         enabled: false,
         compact: false,
+        showAutomationStates: true,
         position: 'bottom-left',
         scale: 1,
         language: 'en',
@@ -130,7 +133,7 @@ async function requestOverview(): Promise<OverviewState | null> {
 async function refresh(runtime: RuntimeSettings, generation: number): Promise<void> {
     const overview = await requestOverview();
     if (generation !== currentGeneration) return;
-    render(buildPageNotificationSnapshot(overview, Date.now(), runtime.compact), runtime);
+    render(buildPageNotificationSnapshot(overview, Date.now(), runtime.compact, runtime.showAutomationStates), runtime);
 }
 
 let currentGeneration = 0;
