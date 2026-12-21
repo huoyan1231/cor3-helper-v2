@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { AuthStatus, SettingsV1 } from '../../contracts/storage.js';
+import type { AuthStatus, InPageNotificationPosition, SettingsV1 } from '../../contracts/storage.js';
 import type { UpdateCheckResult } from '../../contracts/update-check.js';
 import { GameSection } from '../components/GameSection.js';
 import { InfoTip } from '../components/InfoTip.js';
@@ -33,6 +33,9 @@ export interface SettingsPageProps {
         key: 'disableNetworkFog' | 'disableBackground' | 'moveNotificationsLeft' | 'antiAfkEnabled' | 'hideWingsOfMars',
         enabled: boolean,
     ) => void | Promise<void>;
+    readonly onChangeInPageNotifications: (enabled: boolean) => void | Promise<void>;
+    readonly onChangeInPageNotificationPosition: (position: InPageNotificationPosition) => void | Promise<void>;
+    readonly onChangeInPageNotificationScale: (scale: number) => void | Promise<void>;
     readonly onExportSettings: () => Promise<string | null>;
     readonly onImportSettings: (json: string) => Promise<string | null>;
     readonly onResetSettings: () => Promise<string | null>;
@@ -74,6 +77,9 @@ export function SettingsPage({
     onChangeAutoExpeditionInterval,
     onChangeMysteryEgg,
     onChangeQol,
+    onChangeInPageNotifications,
+    onChangeInPageNotificationPosition,
+    onChangeInPageNotificationScale,
     onExportSettings,
     onImportSettings,
     onResetSettings,
@@ -366,6 +372,61 @@ export function SettingsPage({
                             }}
                         />
                         {dataStatus ? <p class="v2-muted">{dataStatus}</p> : null}
+                    </div>
+                </GameSection>
+            ),
+        },
+        {
+            id: 'settings.notifications',
+            node: (
+                <GameSection
+                    title={t(language, 'settings.notifications.title')}
+                    description={t(language, 'settings.notifications.description')}
+                    expanded={panelOpen['settings.notifications'] ?? true}
+                    onOpenChange={(open) => onPanelOpenChange('settings.notifications', open)}
+                >
+                    <div class="v2-settings-row">
+                        <div class="v2-settings-copy">
+                            <strong>{t(language, 'settings.notifications.enabled')}</strong>
+                            <span class="v2-muted">{t(language, 'settings.notifications.enabled.desc')}</span>
+                        </div>
+                        <ToggleSwitch
+                            checked={settings?.inPageNotificationsEnabled ?? false}
+                            disabled={!settings}
+                            label={t(language, 'settings.notifications.enabled')}
+                            onChange={(next) => void onChangeInPageNotifications(next)}
+                        />
+                    </div>
+                    <div class="v2-settings-row">
+                        <div class="v2-settings-copy">
+                            <strong>{t(language, 'settings.notifications.position')}</strong>
+                            <span class="v2-muted">{t(language, 'settings.notifications.position.desc')}</span>
+                        </div>
+                        <select
+                            value={settings?.inPageNotificationPosition ?? 'bottom-left'}
+                            disabled={!settings}
+                            onInput={(event) => void onChangeInPageNotificationPosition(
+                                (event.currentTarget as HTMLSelectElement).value as InPageNotificationPosition,
+                            )}
+                        >
+                            <option value="bottom-left">{t(language, 'settings.notifications.position.left')}</option>
+                            <option value="bottom-right">{t(language, 'settings.notifications.position.right')}</option>
+                        </select>
+                    </div>
+                    <div class="v2-settings-row">
+                        <div class="v2-settings-copy">
+                            <strong>{t(language, 'settings.notifications.scale')}</strong>
+                            <span class="v2-muted">{t(language, 'settings.notifications.scale.desc')}</span>
+                        </div>
+                        <input
+                            type="range"
+                            min={0.75}
+                            max={1.5}
+                            step={0.05}
+                            value={settings?.inPageNotificationScale ?? 1}
+                            disabled={!settings}
+                            onInput={(event) => void onChangeInPageNotificationScale(Number((event.currentTarget as HTMLInputElement).value))}
+                        />
                     </div>
                 </GameSection>
             ),

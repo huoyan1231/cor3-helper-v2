@@ -3,10 +3,27 @@ import { tabRequestSchema } from '../../contracts/tab.js';
 import { parseContentNotice } from '../../contracts/tab-commands.js';
 import { rawMarketSnapshotSchema } from '../../contracts/market.js';
 import type { CoreRuntime } from './composition/core.js';
+import type { GameRuntime } from './composition/game.js';
 import type { AutomationRuntime } from './composition/automation.js';
 import { VERSION } from './composition/core.js';
+import { buildOverviewState } from './handlers/system.js';
 
-export function registerMessaging(core: CoreRuntime, automation: AutomationRuntime, ready: () => Promise<void>): void {
+export function registerMessaging(core: CoreRuntime, game: GameRuntime, automation: AutomationRuntime, ready: () => Promise<void>): void {
+    chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+        const request = tabRequestSchema.safeParse(message);
+        if (!request.success || request.data.type !== 'V2_NOTIFICATION_STATE') return false;
+        if (typeof sender.tab?.id !== 'number') return false;
+        void ready().then(async () => {
+            sendResponse({ ok: true as const, overview: await buildOverviewState({ core, game, automation }) });
+        }).catch((error: unknown) => {
+            core.logger.error('background', 'Could not build in-page notification state', {
+                message: error instanceof Error ? error.message : String(error),
+            });
+            sendResponse({ ok: false as const, error: error instanceof Error ? error.message : String(error) });
+        });
+        return true;
+    });
+
     chrome.runtime.onMessage.addListener((message: unknown, sender) => {
         const request = tabRequestSchema.safeParse(message);
         if (!request.success) return false;

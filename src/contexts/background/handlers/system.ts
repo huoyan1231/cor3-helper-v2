@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { summarizeNetworkSnapshot } from '../../../application/network/snapshot-summary.js';
+import type { OverviewState } from '../../../application/popup/portal.js';
 import { ok } from '../../../kernel/result.js';
 import { PHASE, VERSION, isFreshLogEvent, type CoreRuntime } from '../composition/core.js';
 import type { GameRuntime } from '../composition/game.js';
@@ -181,7 +182,14 @@ export function registerSystemHandlers(server: CoreRuntime['server'], deps: Syst
     server.register('network.readiness', z.object({}).strict(), async () => ok(deps.automation.readiness.summary()));
     server.register('activity.state', z.object({}).strict(), async () => ok(buildActivityState(deps)));
     server.register('autoPageRefresh.status', z.object({}).strict(), async () => ok(await deps.automation.autoPageRefresh.status()));
-    server.register('overview.state', z.object({}).strict(), async () => {
+    server.register('overview.state', z.object({}).strict(), async () => ok(await buildOverviewState(deps)));
+    server.register('devtools.snapshot', z.object({}).strict(), async () => ok({
+        diagnostics: await buildSystemDiagnostics(deps),
+        logs: deps.core.logger.events().filter(isFreshLogEvent),
+        bridgeLogs: deps.core.bridgeAudits.slice(-200),
+    }));
+}
+export async function buildOverviewState(deps: SystemHandlerDeps): Promise<OverviewState> {
         const { core, game, automation } = deps;
         const currentSettings = await core.settings.get();
         const snapshot = await game.snapshots.get();
@@ -205,7 +213,7 @@ export function registerSystemHandlers(server: CoreRuntime['server'], deps: Syst
                 .filter((market) => market.ok && market.resetAt)
                 .map((market) => ({ kind: 'jobs-reset' as const, name: market.label, endsAt: market.resetAt ?? null }))),
         ];
-        return ok({
+        return {
             auth: authStatus,
             network: snapshot.ok ? summarizeNetworkSnapshot(snapshot.value) : null,
             networkAgeMs: game.snapshots.getCachedAgeMs(),
@@ -254,11 +262,5 @@ export function registerSystemHandlers(server: CoreRuntime['server'], deps: Syst
             ],
             timers,
             jobReport: autoFinishLast,
-        });
-    });
-    server.register('devtools.snapshot', z.object({}).strict(), async () => ok({
-        diagnostics: await buildSystemDiagnostics(deps),
-        logs: deps.core.logger.events().filter(isFreshLogEvent),
-        bridgeLogs: deps.core.bridgeAudits.slice(-200),
-    }));
+    };
 }

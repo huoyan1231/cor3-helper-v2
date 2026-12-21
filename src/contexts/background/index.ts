@@ -56,7 +56,7 @@ registerSpecialistHandlers(core.server, { core, game, automation });
 registerValuableHandlers(core.server, { core, automation });
 
 registerAlarmRouter(automation, core.logger, ready);
-registerMessaging(core, automation, ready);
+registerMessaging(core, game, automation, ready);
 registerToolbarOpenMode(core);
 registerUpdateCheckLifecycle({ runtime: chrome.runtime, service: core.updateCheck, logger: core.logger });
 const actionMenu = registerActionMenu({

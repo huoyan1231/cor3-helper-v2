@@ -9,6 +9,7 @@ import { saiFileSnapshotSchema } from '../../contracts/sai.js';
 import { encodeTabRequest, encodeTabResponse, tabRequestSchema } from '../../contracts/tab.js';
 import { parseTabCommand } from '../../contracts/tab-commands.js';
 import { startQol } from './qol.js';
+import './page-notifications.js';
 import { startSaiHighlighter } from './sai-highlighter.js';
 
 const documentInstance = crypto.randomUUID();

@@ -926,4 +926,13 @@ export const ZH_MESSAGES: Readonly<Record<string, string>> = {
     'No itemConfigId yet; matched by name': '尚未配置 itemConfigId，仅按名称匹配',
     'min': '分钟',
     'h': '小时',
+
+    // In-page notification overlay
+    'COR3 Helper': 'COR3 Helper',
+    'Loading status...': '正在加载状态...',
+    'Status unavailable': '状态不可用',
+    'Next refresh in {time}': '下次刷新：{time}',
+    'Last error: {message}': '最近错误：{message}',
+    '{message}': '{message}',
+    '{age} stale': '{age} 前快照，已过期',
 };

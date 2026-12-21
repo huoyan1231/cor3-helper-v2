@@ -6,6 +6,8 @@ export const MERC_DECISION_MODES = ['simple', 'score'] as const;
 export const MERC_SELECTION_MODES = ['market', 'market-highest', 'global'] as const;
 export const MERC_MARKET_KEYS = ['core', 'usol', 'usol-elite'] as const;
 export const TOOLBAR_OPEN_MODES = ['sidePanel', 'window', 'popup', 'none'] as const;
+export const IN_PAGE_NOTIFICATION_POSITIONS = ['bottom-left', 'bottom-right'] as const;
+export type InPageNotificationPosition = (typeof IN_PAGE_NOTIFICATION_POSITIONS)[number];
 
 /**
  * All persisted 2.0 values are wrapped so migrations can identify their shape.
@@ -140,6 +142,10 @@ export const settingsV1Schema = z.object({
     })),
     /** Enables the valuable-seller server-maintenance panel and force operation. */
     valuableForceMaintenanceEnabled: z.boolean().default(false),
+    /** In-page overview-status notification overlay on the game tab. */
+    inPageNotificationsEnabled: z.boolean().default(false),
+    inPageNotificationPosition: z.enum(IN_PAGE_NOTIFICATION_POSITIONS).default('bottom-left'),
+    inPageNotificationScale: z.number().min(0.75).max(1.5).default(1),
 }).strip();
 
 /**

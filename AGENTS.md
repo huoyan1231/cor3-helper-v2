@@ -119,6 +119,11 @@ Simple Decrypt external page:
 
 - `simple-hack.js` is a standalone content script for `https://svc-corie.cor3.gg/games/simple-hack*`. It reads `autoSimpleDecryptEnabled` and `helperMode` directly from `v2.settings` in `chrome.storage.local`, watches storage changes, and never depends on the game tab bridge. Both this script and the main-world solver use `scoreSimpleDecryptButton()` and `parseSimpleDecryptProgress()` so they accept adaptive button labels and text/width/aria progress sources; the external page requires 100% plus a 3-second delay before finishing. Do not reintroduce a static button selector or a hard-coded server path table.
 
+In-page notifications:
+
+- `inPageNotificationsEnabled` is `false` by default. `inPageNotificationPosition` is `bottom-left` by default and can be `bottom-right`; `inPageNotificationScale` is a 0.75–1.5 slider value. The Settings page owns these controls and `useSettings` persists them through `portal.updateSettings`.
+- The game-tab content script renders a pointer-events-none overlay only in the top frame. It polls the background with `V2_NOTIFICATION_STATE` every 10 seconds and on storage changes; the background responds with the same `buildOverviewState()` used by `overview.state`, and `buildPageNotificationSnapshot()` formats the health/session/game/queue/automation lines. No bearer token or raw browser session value is placed in the DOM overlay.
+
 Auth status display:
 
 - `useSettings()` polls `auth.status` every 15 s in addition to the initial load, because `ChromeTabAuthAdapter.status()` queries the live game tab. The content script emits `game.readiness` on every game page load (manual reload or Auto Refresh), and `usePortalEvents` calls `reloadAuth` on that event so the top-right auth tag updates immediately. The toolbar `WelcomeApp` has the same 15 s poll plus `game.readiness` subscription. The tag remains clickable via `refreshSession` in `SidePanelApp`.

@@ -3,7 +3,7 @@ import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { PopupPortal } from '../../../application/popup/portal.js';
 import type { UpdateCheckResult } from '../../../contracts/update-check.js';
 import type { WorkspaceBootstrap } from '../../../contracts/workspace-bootstrap.js';
-import type { AuthStatus, SettingsPatch, SettingsV1 } from '../../../contracts/storage.js';
+import type { AuthStatus, InPageNotificationPosition, SettingsPatch, SettingsV1 } from '../../../contracts/storage.js';
 import type { HackToggleKey } from '../../features/automation/HackingAutomationCard.js';
 import { detectBrowserLanguage, translate, type UiLanguage } from '../../i18n.js';
 import { usePolling } from './usePolling.js';
@@ -54,6 +54,9 @@ export interface SettingsState {
         key: 'disableNetworkFog' | 'disableBackground' | 'moveNotificationsLeft' | 'antiAfkEnabled' | 'saiFileHighlightEnabled' | 'hideWingsOfMars',
         enabled: boolean,
     ) => Promise<void>;
+    readonly changeInPageNotifications: (enabled: boolean) => Promise<void>;
+    readonly changeInPageNotificationPosition: (position: InPageNotificationPosition) => Promise<void>;
+    readonly changeInPageNotificationScale: (scale: number) => Promise<void>;
     readonly changeLanguage: (next: UiLanguage) => Promise<void>;
     readonly changeAutoExpeditionInterval: (minutes: number) => Promise<void>;
     readonly changeAutoPageRefreshEnabled: (enabled: boolean) => Promise<void>;
@@ -244,6 +247,25 @@ export function useSettings(portal: PopupPortal, deps: SettingsDeps, initial?: W
         else reportDetail(response.error.message);
     }, [portal, reportDetail]);
 
+    const changeInPageNotifications = useCallback(async (enabled: boolean) => {
+        const response = await portal.updateSettings({ inPageNotificationsEnabled: enabled });
+        if (response.ok) setSettings(response.value);
+        else reportDetail(response.error.message);
+    }, [portal, reportDetail]);
+
+    const changeInPageNotificationPosition = useCallback(async (position: InPageNotificationPosition) => {
+        const response = await portal.updateSettings({ inPageNotificationPosition: position });
+        if (response.ok) setSettings(response.value);
+        else reportDetail(response.error.message);
+    }, [portal, reportDetail]);
+
+    const changeInPageNotificationScale = useCallback(async (scale: number) => {
+        const value = Math.min(1.5, Math.max(0.75, Math.round(scale * 100) / 100));
+        const response = await portal.updateSettings({ inPageNotificationScale: value });
+        if (response.ok) setSettings(response.value);
+        else reportDetail(response.error.message);
+    }, [portal, reportDetail]);
+
     const changeLanguage = useCallback(async (next: UiLanguage) => {
         const response = await portal.updateSettings({ uiLanguage: next, languageInitialized: true });
         if (response.ok) setSettings(response.value);
@@ -361,6 +383,9 @@ export function useSettings(portal: PopupPortal, deps: SettingsDeps, initial?: W
         changeDeveloperMode,
         changeMysteryEgg,
         changeQol,
+        changeInPageNotifications,
+        changeInPageNotificationPosition,
+        changeInPageNotificationScale,
         changeLanguage,
         changeAutoExpeditionInterval,
         changeAutoPageRefreshEnabled,

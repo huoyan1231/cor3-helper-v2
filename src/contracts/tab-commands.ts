@@ -128,6 +128,7 @@ export const contentNoticeSchemas = {
         message: z.string().min(1),
         data: z.unknown().optional(),
     }).strict(),
+    V2_NOTIFICATION_STATE: z.object({}).strict(),
     V2_WS_NOTICE: z.object({
         level: z.string(),
         message: z.string(),
