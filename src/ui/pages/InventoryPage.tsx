@@ -203,7 +203,7 @@ export function InventoryPage({
                 <summary class="v2-loadout-section-head">{tr('Stock')}</summary>
                 <div class="v2-loadout-section-body">
                     <input
-                        class="v2-wide-input"
+                        class="v2-wide-input v2-stash-filter"
                         placeholder={tr('Filter items by name / tier / tag')}
                         value={inventoryFilter}
                         onInput={(event) => onInventoryFilterChange((event.currentTarget as HTMLInputElement).value)}
@@ -418,64 +418,6 @@ export function InventoryPage({
                     />
                 </div>
             </details>
-
-            <input
-                class="v2-wide-input v2-stash-filter"
-                placeholder={tr('Filter items by name / tier / tag')}
-                value={inventoryFilter}
-                onInput={(event) => onInventoryFilterChange((event.currentTarget as HTMLInputElement).value)}
-            />
-            <div class="v2-stash-rows">
-                {visibleGroups.map((group) => {
-                    const item = group.item;
-                    const sellable = canSellDirectly(item);
-                    return (
-                        <div key={group.key} class={`v2-stash-row ${tierClass(item.tier)}`}>
-                            <div class="v2-stash-row-thumb">
-                                {item.imageUrl
-                                    ? <img src={item.imageUrl} alt="" loading="lazy" />
-                                    : <span>{item.tier.slice(0, 1)}</span>}
-                                {sellable ? (
-                                    <button
-                                        type="button"
-                                        class={`v2-stash-row-sell-overlay${sellingGroupKey === group.key ? ' is-selling' : ''}`}
-                                        disabled={busy || sellingGroupKey !== null}
-                                        onClick={() => { setSellGroup(group); setSellQuantity(1); }}
-                                    >
-                                        {sellingGroupKey === group.key ? tr('Selling…') : tr('Sell')}
-                                    </button>
-                                ) : null}
-                            </div>
-                            <div class="v2-stash-row-main">
-                                <strong>{item.name}</strong>
-                            </div>
-                            <div class="v2-stash-row-side">
-                                <div class="v2-stash-row-tags">
-                                    <span class={`v2-tier ${tierClass(item.tier)}`}>{tr(item.tier)}</span>
-                                    {item.canCraft ? <span class="v2-tag v2-tag-warn">{tr('CRAFT')}</span> : null}
-                                    {item.canUse ? <span class="v2-tag">{tr('USE')}</span> : null}
-                                </div>
-                                <span class="v2-stash-row-value">
-                                    {item.sellPrice > 0 ? `${item.sellPrice.toLocaleString()} cr` : '—'}
-                                    {group.quantity > 1 ? ` · ×${group.quantity}` : ''}
-                                </span>
-                            </div>
-                        </div>
-                    );
-                })}
-                {filteredGroups.length === 0 ? (
-                    <div class="v2-stash-row v2-stash-row-empty">
-                        <div class="v2-stash-row-main">
-                            <strong>{tr('No matching items.')}</strong>
-                        </div>
-                    </div>
-                ) : null}
-            </div>
-            {filteredGroups.length > visibleLimit ? (
-                <button type="button" disabled={busy} onClick={() => setVisibleLimit((value) => value + 200)}>
-                    {tr('Show more ({count} remaining)', { count: filteredGroups.length - visibleLimit })}
-                </button>
-            ) : null}
 
             <Modal
                 open={sellAllExceptMilkConfirm}
