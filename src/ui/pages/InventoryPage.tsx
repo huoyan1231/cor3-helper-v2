@@ -196,9 +196,12 @@ export function InventoryPage({
             <details
                 class="v2-loadout-section"
                 open={panelOpen['game.inventory.stock'] ?? true}
-                onToggle={(event) =>
-                    onPanelOpenChange('game.inventory.stock', (event.currentTarget as HTMLDetailsElement).open)
-                }
+                onToggle={(event) => {
+                    const details = event.currentTarget as HTMLDetailsElement;
+                    if (details.open !== (panelOpen['game.inventory.stock'] ?? true)) {
+                        onPanelOpenChange('game.inventory.stock', details.open);
+                    }
+                }}
             >
                 <summary class="v2-loadout-section-head">{tr('Stock')}</summary>
                 <div class="v2-loadout-section-body">
@@ -270,9 +273,12 @@ export function InventoryPage({
                 <details
                     class="v2-loadout-section"
                     open={panelOpen['game.inventory.mail'] ?? true}
-                    onToggle={(event) =>
-                        onPanelOpenChange('game.inventory.mail', (event.currentTarget as HTMLDetailsElement).open)
-                    }
+                    onToggle={(event) => {
+                        const details = event.currentTarget as HTMLDetailsElement;
+                        if (details.open !== (panelOpen['game.inventory.mail'] ?? true)) {
+                            onPanelOpenChange('game.inventory.mail', details.open);
+                        }
+                    }}
                 >
                     <summary class="v2-loadout-section-head">{tr('Mailbox')}</summary>
                     <div class="v2-loadout-section-body">
@@ -312,9 +318,12 @@ export function InventoryPage({
             <details
                 class="v2-loadout-section"
                 open={panelOpen['game.inventory.sell'] ?? false}
-                onToggle={(event) =>
-                    onPanelOpenChange('game.inventory.sell', (event.currentTarget as HTMLDetailsElement).open)
-                }
+                onToggle={(event) => {
+                    const details = event.currentTarget as HTMLDetailsElement;
+                    if (details.open !== (panelOpen['game.inventory.sell'] ?? false)) {
+                        onPanelOpenChange('game.inventory.sell', details.open);
+                    }
+                }}
             >
                 <summary class="v2-loadout-section-head">{tr('Batch sell')}</summary>
                 <div class="v2-loadout-section-body">
@@ -400,9 +409,12 @@ export function InventoryPage({
             <details
                 class="v2-loadout-section"
                 open={panelOpen['game.inventory.expansion'] ?? false}
-                onToggle={(event) =>
-                    onPanelOpenChange('game.inventory.expansion', (event.currentTarget as HTMLDetailsElement).open)
-                }
+                onToggle={(event) => {
+                    const details = event.currentTarget as HTMLDetailsElement;
+                    if (details.open !== (panelOpen['game.inventory.expansion'] ?? false)) {
+                        onPanelOpenChange('game.inventory.expansion', details.open);
+                    }
+                }}
             >
                 <summary class="v2-loadout-section-head">{tr('Warehouse expansion service')}</summary>
                 <div class="v2-loadout-section-body">

@@ -17,6 +17,11 @@ import type { PopupPage } from '../AppShell.js';
  * actions (helper mode, import, reset) refresh the automation status hooks.
  */
 
+function samePanelState(a: Record<string, boolean>, b: Record<string, boolean>): boolean {
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
 export interface SettingsDeps {
     readonly activePage: PopupPage;
     readonly setActivePage: Dispatch<StateUpdater<PopupPage>>;
@@ -65,9 +70,10 @@ export function useSettings(portal: PopupPortal, deps: SettingsDeps, initial?: W
     const [settings, setSettings] = useState<SettingsV1 | null>(initial?.settings ?? null);
     const [auth, setAuth] = useState<AuthStatus | null>(initial?.auth ?? null);
     const languageInitStarted = useRef(false);
-    const [panelOpen, setPanelOpen] = useState<Record<string, boolean>>({});
-    const panelOpenRef = useRef<Record<string, boolean>>({});
-    const panelStateInitialized = useRef(false);
+    const initialPanelOpen = initial?.settings?.panelOpenState ?? {};
+    const [panelOpen, setPanelOpen] = useState<Record<string, boolean>>(initialPanelOpen);
+    const panelOpenRef = useRef<Record<string, boolean>>(initialPanelOpen);
+    const hydratedSettingsRef = useRef<SettingsV1 | null>(initial?.settings ?? null);
     const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
     const [updateStatusError, setUpdateStatusError] = useState<string | null>(null);
     const [updateChecking, setUpdateChecking] = useState(false);
@@ -81,18 +87,29 @@ export function useSettings(portal: PopupPortal, deps: SettingsDeps, initial?: W
     const tt = useCallback((source: string, vars?: Readonly<Record<string, string | number>>) => translate(languageRef.current, source, vars), []);
 
     useEffect(() => {
-        if (!settings || panelStateInitialized.current) return;
-        panelStateInitialized.current = true;
+        if (!settings || hydratedSettingsRef.current === settings) return;
+        hydratedSettingsRef.current = settings;
         panelOpenRef.current = settings.panelOpenState;
-        setPanelOpen(settings.panelOpenState);
+        setPanelOpen((current) => samePanelState(current, settings.panelOpenState) ? current : settings.panelOpenState);
     }, [settings]);
 
     const updatePanelOpen = useCallback((key: string, open: boolean) => {
-        panelStateInitialized.current = true;
         const next = { ...panelOpenRef.current, [key]: open };
         panelOpenRef.current = next;
         setPanelOpen(next);
-        void portal.updateSettings({ panelOpenState: next });
+        setSettings((current) => {
+            if (!current) return current;
+            const optimistic = { ...current, panelOpenState: next };
+            hydratedSettingsRef.current = optimistic;
+            return optimistic;
+        });
+        void portal.updateSettings({ panelOpenState: next }).then((response) => {
+            if (!response.ok) return;
+            hydratedSettingsRef.current = response.value;
+            panelOpenRef.current = response.value.panelOpenState;
+            setPanelOpen((current) => samePanelState(current, response.value.panelOpenState) ? current : response.value.panelOpenState);
+            setSettings(response.value);
+        });
     }, [portal]);
 
     const panelOrder = settings?.panelOrderState ?? {};
@@ -276,9 +293,10 @@ export function useSettings(portal: PopupPortal, deps: SettingsDeps, initial?: W
         }
         const response = await portal.importSettings(payload);
         if (!response.ok) return response.error.message;
-        setSettings(response.value);
-        panelStateInitialized.current = false;
+        hydratedSettingsRef.current = response.value;
+        panelOpenRef.current = response.value.panelOpenState;
         setPanelOpen(response.value.panelOpenState);
+        setSettings(response.value);
         await reloadAutomation();
         return null;
     }, [portal, reloadAutomation, tt]);
@@ -290,9 +308,11 @@ export function useSettings(portal: PopupPortal, deps: SettingsDeps, initial?: W
         // Chinese browser does not fall back to the English default.
         const detected = detectBrowserLanguage();
         const reinitialized = await portal.updateSettings({ uiLanguage: detected, languageInitialized: true });
-        setSettings(reinitialized.ok ? reinitialized.value : response.value);
-        panelStateInitialized.current = false;
-        setPanelOpen(reinitialized.ok ? reinitialized.value.panelOpenState : response.value.panelOpenState);
+        const nextSettings = reinitialized.ok ? reinitialized.value : response.value;
+        hydratedSettingsRef.current = nextSettings;
+        panelOpenRef.current = nextSettings.panelOpenState;
+        setPanelOpen(nextSettings.panelOpenState);
+        setSettings(nextSettings);
         await reloadAutomation();
         return null;
     }, [portal, reloadAutomation]);

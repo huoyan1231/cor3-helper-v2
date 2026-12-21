@@ -361,7 +361,12 @@ export function LoadoutPage({
             <details
                 class="v2-loadout-section"
                 open={panelOpen['loadout.recommended'] ?? true}
-                onToggle={(event) => onPanelOpenChange('loadout.recommended', (event.currentTarget as HTMLDetailsElement).open)}
+                onToggle={(event) => {
+                    const details = event.currentTarget as HTMLDetailsElement;
+                    if (details.open !== (panelOpen['loadout.recommended'] ?? true)) {
+                        onPanelOpenChange('loadout.recommended', details.open);
+                    }
+                }}
             >
                 <summary class="v2-loadout-section-head">
                     {tr('Recommended Loadout')}
@@ -403,7 +408,12 @@ export function LoadoutPage({
             <details
                 class="v2-loadout-section"
                 open={panelOpen['loadout.hardware'] ?? true}
-                onToggle={(event) => onPanelOpenChange('loadout.hardware', (event.currentTarget as HTMLDetailsElement).open)}
+                onToggle={(event) => {
+                    const details = event.currentTarget as HTMLDetailsElement;
+                    if (details.open !== (panelOpen['loadout.hardware'] ?? true)) {
+                        onPanelOpenChange('loadout.hardware', details.open);
+                    }
+                }}
             >
                 <summary class="v2-loadout-section-head">
                     {tr('Hardwares')}
@@ -443,7 +453,12 @@ export function LoadoutPage({
             <details
                 class="v2-loadout-section"
                 open={panelOpen['loadout.software'] ?? true}
-                onToggle={(event) => onPanelOpenChange('loadout.software', (event.currentTarget as HTMLDetailsElement).open)}
+                onToggle={(event) => {
+                    const details = event.currentTarget as HTMLDetailsElement;
+                    if (details.open !== (panelOpen['loadout.software'] ?? true)) {
+                        onPanelOpenChange('loadout.software', details.open);
+                    }
+                }}
             >
                 <summary class="v2-loadout-section-head">
                     {tr('Softwares')}
@@ -490,7 +505,12 @@ export function LoadoutPage({
             <details
                 class="v2-loadout-section"
                 open={panelOpen['loadout.summary'] ?? true}
-                onToggle={(event) => onPanelOpenChange('loadout.summary', (event.currentTarget as HTMLDetailsElement).open)}
+                onToggle={(event) => {
+                    const details = event.currentTarget as HTMLDetailsElement;
+                    if (details.open !== (panelOpen['loadout.summary'] ?? true)) {
+                        onPanelOpenChange('loadout.summary', details.open);
+                    }
+                }}
             >
                 <summary class="v2-loadout-section-head">
                     {tr('System Summary')}
